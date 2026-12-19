@@ -129,7 +129,7 @@ def test_full_vs_batch_execution_and_four_dimension_queries(client: TestClient) 
 
     # 1. FULL run
     full_run = client.post("/api/runs", json={"year": 2026, "mode": "FULL", "rule_params": rules}).json()
-    assert full_run["status"] == "COMPLETED"
+    assert full_run["status"] == "SUCCESS"
     assert full_run["admitted_candidates"] == 5
 
     # 2. BATCH incremental runs chained by parent_run_id
@@ -242,8 +242,6 @@ def test_full_vs_batch_execution_and_four_dimension_queries(client: TestClient) 
 
 
 def test_team_engine_persistence(client):
-    from app.api.deps import get_engine_runner
-    client.app.dependency_overrides.pop(get_engine_runner)
     _seed_scenario(client)
     def run(payload):
         response = client.post('/api/runs', json=payload)

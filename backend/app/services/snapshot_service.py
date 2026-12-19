@@ -53,6 +53,7 @@ def load_dataset_from_db(db: Session, year: int) -> SnapshotDataset:
                 "code": s.code,
                 "name": s.name,
                 "school_type": s.school_type,
+                "self_recruit_flag": s.self_recruit_flag,
                 "high_school_tier": s.high_school_tier,
                 "unified_batch": s.unified_batch,
                 "campus": s.campus,

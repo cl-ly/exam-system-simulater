@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.schemas.common import ValidationIssue
 
 RunMode = Literal["FULL", "BATCH"]
-RunStatus = Literal["PENDING", "RUNNING", "COMPLETED", "FAILED"]
+RunStatus = Literal["SUCCESS", "PENDING", "RUNNING", "COMPLETED", "FAILED"]
 
 
 class RuleParamsIn(BaseModel):
@@ -93,7 +93,19 @@ class RunCreate(BaseModel):
         return self
 
 
+from pydantic import field_serializer
+
+
 class RunOut(BaseModel):
+    @field_serializer('status', when_used='json')
+    def public_status(self, value: str) -> str:
+        return 'SUCCESS' if value == 'COMPLETED' else value
+
+    @field_serializer('rule_params', when_used='json')
+    def public_rules(self, rules: dict) -> dict:
+        return dict(rules, line_min=rules.get('L'), line_g1=rules.get('G1'), line_delta=rules.get('delta'),
+                    g1_mode='AUTO_TOP10' if rules.get('g1_mode') == 'AUTO_TOP_10' else 'MANUAL')
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -115,6 +127,9 @@ class RunOut(BaseModel):
 
 
 class RunDetailOut(RunOut):
+    plan_states: list[dict[str, Any]]
+    transfer_logs: list[dict[str, Any]]
+    invariants: dict[str, bool]
     total_candidates: int
     admitted_candidates: int
     unadmitted_candidates: int

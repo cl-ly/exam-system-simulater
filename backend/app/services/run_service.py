@@ -272,6 +272,11 @@ def create_and_execute_run(
             g1_mode=parent_rules.get("g1_mode", "FIXED"),
             control_line_op=parent_rules.get("control_line_op", ">="),
         )
+        for key in req.rule_params.model_fields_set:
+            if getattr(req.rule_params, key) != getattr(rule_params_in, key):
+                error = DomainValidationError("续跑不得修改父运行规则参数")
+                error.code = "RULES_CHANGED"
+                raise error
         prior_state = _load_prior_state(db, parent_run)
     else:
         dataset = load_dataset_from_db(db, year)
@@ -320,6 +325,7 @@ def create_and_execute_run(
         persist_engine_output(db, run.id, output)
         run.rule_params = output.resolved_rule_params
         run.executed_batches = output.executed_batches
+        run.invariants = output.invariants
         run.result_hash = result_hash
         run.status = "COMPLETED"
         run.finished_at = utcnow()
@@ -358,6 +364,8 @@ def list_runs(
         stmt = stmt.where(Run.mode == mode)
         count_stmt = count_stmt.where(Run.mode == mode)
     if status is not None:
+        if status == "SUCCESS":
+            status = "COMPLETED"
         stmt = stmt.where(Run.status == status)
         count_stmt = count_stmt.where(Run.status == status)
     if not include_compare:
@@ -396,9 +404,18 @@ def get_run_detail(db: Session, run_id: int) -> RunDetailOut:
         )
         or 0
     )
+    names = {s['id']: s['name'] for s in dataset.schools}
+    ledger = _load_prior_state(db, run)
+    for state in ledger.plan_states:
+        state.update(school_name=names.get(state['school_id']), junior_name=names.get(state['junior_id']),
+                     initial=state['initial_quota'], admitted=state['admitted_count'], remain=state['remaining_quota'],
+                     effective=state['initial_quota'] + state['transferred_in'])
+    for t in ledger.transfer_logs:
+        t.update(school_name=names.get(t['school_id']), source_batch=t['from_batch'], target_batch=t['to_batch'], reason=t['note'])
     base = RunOut.model_validate(run).model_dump()
     return RunDetailOut(
-        **base,
+        **base, plan_states=ledger.plan_states, transfer_logs=ledger.transfer_logs,
+        invariants=run.invariants or {},
         total_candidates=total_candidates,
         admitted_candidates=admitted_candidates,
         unadmitted_candidates=max(total_candidates - admitted_candidates, 0),

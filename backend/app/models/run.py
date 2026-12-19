@@ -31,6 +31,7 @@ class Run(Base):
     year: Mapped[int] = mapped_column(Integer, nullable=False, default=2026, index=True)
     mode: Mapped[str] = mapped_column(String(16), nullable=False, default="FULL")
     target_batch: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    invariants: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     executed_batches: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=list)
     parent_run_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("run.id", ondelete="RESTRICT"), nullable=True, index=True
@@ -190,6 +191,10 @@ class TransferLog(Base):
         CheckConstraint("from_batch IN (1, 2)", name="transfer_from_batch_valid"),
         CheckConstraint("to_batch = 3", name="transfer_to_batch_valid"),
         CheckConstraint("amount >= 0", name="transfer_amount_non_negative"),
+        Index('uq_transfer_pool', 'run_id', 'from_plan_id', unique=True,
+              sqlite_where=text('from_junior_id IS NULL'), postgresql_where=text('from_junior_id IS NULL')),
+        Index('uq_transfer_junior', 'run_id', 'from_plan_id', 'from_junior_id', unique=True,
+              sqlite_where=text('from_junior_id IS NOT NULL'), postgresql_where=text('from_junior_id IS NOT NULL')),
         Index("ix_transfer_log_run_school", "run_id", "school_id"),
     )
 

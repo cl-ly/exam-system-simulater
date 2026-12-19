@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 
 from app.schemas.common import IntOrNoAdmission, StrOrNoAdmission
 from app.schemas.run import AdmissionOut, TransferLogOut
@@ -61,6 +61,42 @@ class CandidateRunSummaryOut(BaseModel):
     last_reason_detail: str | None
 
 
+    @computed_field
+    @property
+    def admit_school_name(self) -> str | None:
+        return self.admitted_school_name
+
+
+    @computed_field
+    @property
+    def admit_school_id(self) -> int | None:
+        return self.admitted_school_id
+
+
+    @computed_field
+    @property
+    def admit_batch(self) -> int | None:
+        return self.admitted_batch
+
+
+    @computed_field
+    @property
+    def admit_vol_seq(self) -> int | None:
+        return self.admitted_vol_order
+
+
+    @computed_field
+    @property
+    def reason_code(self) -> str | None:
+        return self.last_reason_code
+
+
+    @computed_field
+    @property
+    def tie_seq(self) -> int | None:
+        return self.tie_rank
+
+
 class CandidateRunDetailOut(CandidateRunSummaryOut):
     volunteers: list[CandidateVolunteerItemOut]
     traces: list[CandidateTraceItemOut]
@@ -82,6 +118,9 @@ class PlanJuniorAllocationStatOut(BaseModel):
 
 
 class PlanRunStatOut(BaseModel):
+    original_quota: int
+    init_adjust_in: int
+    init_adjust_out: int
     plan_id: int
     school_id: int
     school_code: str

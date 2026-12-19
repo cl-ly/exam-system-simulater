@@ -1,3 +1,4 @@
+from pydantic import AliasChoices, computed_field
 from datetime import datetime
 from typing import Literal
 
@@ -8,9 +9,10 @@ HighSchoolTier = Literal["DEMONSTRATION", "REGULAR"]
 
 
 class SchoolCreate(BaseModel):
+    self_recruit_flag: bool | None = None
     code: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1, max_length=128)
-    school_type: SchoolType
+    school_type: SchoolType = Field(validation_alias=AliasChoices('type', 'school_type'))
     high_school_tier: HighSchoolTier | None = None
     unified_batch: Literal[3, 4] | None = None
     campus: str | None = Field(default=None, max_length=64)
@@ -30,15 +32,18 @@ class SchoolCreate(BaseModel):
 
 
 class SchoolUpdate(BaseModel):
+    self_recruit_flag: bool | None = None
     code: str | None = Field(default=None, min_length=1, max_length=64)
     name: str | None = Field(default=None, min_length=1, max_length=128)
-    school_type: SchoolType | None = None
+    school_type: SchoolType | None = Field(default=None, validation_alias=AliasChoices('type', 'school_type'))
     high_school_tier: HighSchoolTier | None = None
     unified_batch: Literal[3, 4] | None = None
     campus: str | None = Field(default=None, max_length=64)
 
 
+
 class SchoolOut(BaseModel):
+    self_recruit_flag: bool | None = None
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -50,3 +55,8 @@ class SchoolOut(BaseModel):
     campus: str | None
     created_at: datetime
     updated_at: datetime
+
+    @computed_field
+    @property
+    def type(self) -> str:
+        return self.school_type

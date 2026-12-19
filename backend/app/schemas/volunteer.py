@@ -1,3 +1,4 @@
+from pydantic import AliasChoices, computed_field
 from datetime import datetime
 from typing import Literal
 
@@ -10,7 +11,7 @@ class VolunteerCreate(BaseModel):
     year: int = Field(default=2026, ge=2000, le=2100)
     candidate_id: int = Field(gt=0)
     batch: Literal[1, 2, 3, 4]
-    vol_order: int = Field(ge=1)
+    vol_order: int = Field(validation_alias=AliasChoices('seq', 'vol_order'), ge=1)
     target_school_id: int = Field(gt=0)
 
     @model_validator(mode="after")
@@ -22,18 +23,19 @@ class VolunteerCreate(BaseModel):
 
 
 class VolunteerUpdate(BaseModel):
-    vol_order: int | None = Field(default=None, ge=1)
+    vol_order: int | None = Field(validation_alias=AliasChoices('seq', 'vol_order'), default=None, ge=1)
     target_school_id: int | None = Field(default=None, gt=0)
 
 
 class VolunteerBatchItem(BaseModel):
-    vol_order: int = Field(ge=1)
+    vol_order: int = Field(validation_alias=AliasChoices('seq', 'vol_order'), ge=1)
     target_school_id: int = Field(gt=0)
 
 
 class VolunteerBatchReplace(BaseModel):
     year: int = Field(default=2026, ge=2000, le=2100)
     items: list[VolunteerBatchItem] = Field(default_factory=list)
+
 
 
 class VolunteerOut(BaseModel):
@@ -51,3 +53,8 @@ class VolunteerOut(BaseModel):
     target_school_name: str | None = None
     created_at: datetime
     updated_at: datetime
+
+    @computed_field
+    @property
+    def seq(self) -> int:
+        return self.vol_order

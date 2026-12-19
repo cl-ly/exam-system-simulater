@@ -67,7 +67,7 @@ def test_crud_full_lifecycle_and_constraints(client: TestClient) -> None:
         "/api/plans",
         json={"year": 2026, "school_id": h1["id"], "batch": 2, "initial_quota": 5, "control_line": 650},
     ).json()
-    assert p_b2["category"] == "QUOTA"
+    assert p_b2["category"] == "QUOTA_POOL"
 
     # 4. Quota allocation & pool capacity enforcement
     qa = client.post(

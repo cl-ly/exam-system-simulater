@@ -29,8 +29,8 @@ api_router.include_router(cases.router)
 for path, handler in [
     ('/stats/{run_id}', queries.get_run_stats),
     ('/results/{run_id}/plans', queries.query_plans),
-    ('/results/{run_id}/schools', queries.query_high_schools),
-    ('/results/{run_id}/juniors', queries.query_junior_schools),
+    ('/results/{run_id}/schools', queries.school_page),
+    ('/results/{run_id}/juniors', queries.junior_page),
     ('/results/{run_id}/candidates', queries.query_candidates),
     ('/results/{run_id}/candidate/{candidate_id}', queries.query_candidate_detail),
 ]:

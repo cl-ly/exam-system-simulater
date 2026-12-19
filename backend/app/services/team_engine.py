@@ -15,7 +15,7 @@ def simulate(payload: EngineInput) -> EngineOutput:
                  g1_mode='AUTO_TOP10' if params.g1_mode == 'AUTO_TOP_10' else 'MANUAL')
     plans = {(p['school_id'], p['batch']): p['id'] for p in data['plans']}
     for school in data['schools']:
-        school.update(type=school['school_type'], self_recruit_flag=(school['id'], 1) in plans)
+        school.update(type=school['school_type'], self_recruit_flag=(school['id'], 1) in plans if school.get('self_recruit_flag') is None else school['self_recruit_flag'])
     for plan in data['plans']:
         plan['category'] = {1: 'SELF', 2: 'QUOTA_POOL'}.get(plan['batch'], 'UNIFIED')
         if plan['control_line'] is None:
@@ -51,7 +51,7 @@ def simulate(payload: EngineInput) -> EngineOutput:
     logs = [dict(seq=l['step_seq'], candidate_id=l['candidate_id'], batch=l['batch'],
                  band_index=l['band_idx'], vol_order=l['vol_seq'], target_school_id=l['school_id'],
                  plan_id=plans.get((l['school_id'], l['batch'])), action=l['action'],
-                 reason_code=l['reason_code'] or l['action'], remaining_before=l['remain_before'],
+                 reason_code=l['reason_code'] or ('ADMITTED' if l['action'] == 'ADMIT' else l['action']), remaining_before=l['remain_before'],
                  remaining_after=l['remain_after']) for l in result['logs']]
     bands = {l['candidate_id']: l['band_index'] for l in logs if l['action'] == 'ADMIT'}
     juniors = {c['id']: c['junior_id'] for c in data['candidates']}
@@ -73,5 +73,5 @@ def simulate(payload: EngineInput) -> EngineOutput:
                  for t in result['transfers']]
     resolved = dict(params.model_dump(), G1=result['rule_params']['line_g1'],
                     band_lines=[b['min'] for b in result['bands']])
-    return EngineOutput(resolved_rule_params=resolved, executed_batches=list(range(1, target + 1)),
+    return EngineOutput(invariants=result['invariants'], resolved_rule_params=resolved, executed_batches=list(range(1, target + 1)),
                         plan_states=states, admissions=admissions, admission_logs=logs, transfer_logs=transfers)

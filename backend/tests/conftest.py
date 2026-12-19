@@ -22,7 +22,6 @@ from app.api.deps import get_app_settings, get_db, get_engine_runner
 from app.core.config import Settings
 from app.db.session import build_engine
 from app.main import create_app
-from tests.fake_engine import fake_engine_runner
 
 
 @pytest.fixture()
@@ -71,7 +70,6 @@ def client(test_settings: Settings) -> Generator[TestClient, None, None]:
 
     app.dependency_overrides[get_db] = override_db
     app.dependency_overrides[get_app_settings] = lambda: test_settings
-    app.dependency_overrides[get_engine_runner] = lambda: fake_engine_runner
 
     with TestClient(app) as c:
         yield c

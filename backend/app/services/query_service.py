@@ -178,6 +178,8 @@ def _build_plan_stats_from_data(
             admitted_cnt = len(p_adms)
             remain_q = max(initial_q - admitted_cnt, 0)
 
+        if plan["batch"] == 2 and not p_states and (plan["school_id"], 3) in {(p["school_id"], p["batch"]) for p in dataset.plans}:
+            initial_q = remain_q = 0
         effective_q = initial_q + in_q
         min_score, min_tie, last_adm = compute_admission_metrics(p_adms, cand_map, by_plan_order=True)
 
@@ -221,6 +223,9 @@ def _build_plan_stats_from_data(
 
         results.append(
             PlanRunStatOut(
+                original_quota=plan["initial_quota"],
+                init_adjust_in=max(0, initial_q - plan["initial_quota"]),
+                init_adjust_out=max(0, plan["initial_quota"] - initial_q),
                 plan_id=pid,
                 school_id=plan["school_id"],
                 school_code=school.get("code", str(plan["school_id"])),

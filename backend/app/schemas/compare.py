@@ -1,3 +1,4 @@
+from pydantic import AliasChoices
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -8,14 +9,14 @@ from app.schemas.query import CandidateTraceItemOut, LastAdmittedOrNone
 
 class CompareVolunteerItem(BaseModel):
     batch: Literal[1, 2, 3, 4]
-    vol_order: int = Field(ge=1)
+    vol_order: int = Field(validation_alias=AliasChoices('seq', 'vol_order'), ge=1)
     target_school_id: int = Field(gt=0)
 
 
 class CaseCompareRequest(BaseModel):
-    base_run_id: int = Field(gt=0)
-    target_candidate_id: int = Field(gt=0)
-    modified_volunteers: list[CompareVolunteerItem] = Field(default_factory=list)
+    base_run_id: int = Field(validation_alias=AliasChoices('run_id', 'base_run_id'), gt=0)
+    target_candidate_id: int = Field(validation_alias=AliasChoices('candidate_id', 'target_candidate_id'), gt=0)
+    modified_volunteers: list[CompareVolunteerItem] = Field(validation_alias=AliasChoices('adjusted_volunteers', 'modified_volunteers', 'volunteers'), default_factory=list)
     clear_batches: list[Literal[1, 2, 3, 4]] = Field(
         default_factory=list, description="需要清空志愿的批次列表"
     )
@@ -32,7 +33,7 @@ class CandidateOutcomeOut(BaseModel):
     school_id: int | None = None
     school_name: str | None = None
     plan_id: int | None = None
-    vol_order: int | None = None
+    vol_order: int | None = Field(default=None, validation_alias=AliasChoices('seq', 'vol_order'))
 
 
 class CandidateDiffOut(BaseModel):
@@ -73,7 +74,7 @@ class CaseCompareSummaryOut(BaseModel):
 
 
 class CaseCompareResponse(BaseModel):
-    base_run_id: int
+    base_run_id: int = Field(validation_alias=AliasChoices('run_id', 'base_run_id'))
     compare_run_id: int | None
     base_data_version: str
     compare_data_version: str
@@ -83,3 +84,7 @@ class CaseCompareResponse(BaseModel):
     target_candidate: CandidateDiffOut
     affected_candidates: list[CandidateDiffOut]
     affected_plans: list[PlanDiffOut]
+
+
+
+

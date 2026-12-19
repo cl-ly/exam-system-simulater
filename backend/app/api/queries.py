@@ -161,3 +161,18 @@ def query_junior_school_detail(
 )
 def get_run_stats(run_id: int, db: Session = Depends(get_db)) -> RunStatsOut:
     return query_service.get_run_stats(db, run_id)
+
+
+def school_page(run_id: int, unified_batch: int | None = Query(None, ge=3, le=4),
+                keyword: str | None = None, page: int = Query(1, ge=1),
+                page_size: int = Query(20, ge=1, le=500), db: Session = Depends(get_db)
+                ) -> PaginatedResponse[HighSchoolRunSummaryOut]:
+    rows = query_service.query_run_high_schools(db, run_id, unified_batch=unified_batch, keyword=keyword)
+    return PaginatedResponse(items=rows[(page-1)*page_size:page*page_size], total=len(rows), page=page, page_size=page_size)
+
+
+def junior_page(run_id: int, keyword: str | None = None, page: int = Query(1, ge=1),
+                page_size: int = Query(20, ge=1, le=500), db: Session = Depends(get_db)
+                ) -> PaginatedResponse[JuniorSchoolRunSummaryOut]:
+    rows = query_service.query_run_junior_schools(db, run_id, keyword=keyword)
+    return PaginatedResponse(items=rows[(page-1)*page_size:page*page_size], total=len(rows), page=page, page_size=page_size)

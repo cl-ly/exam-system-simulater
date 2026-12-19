@@ -12,7 +12,15 @@ BATCH_CATEGORY_MAP: dict[int, PlanCategory] = {
 }
 
 
+from pydantic import field_validator, field_serializer
+
+
 class PlanCreate(BaseModel):
+    @field_validator('category', mode='before', json_schema_input_type=Literal['SELF', 'QUOTA_POOL', 'UNIFIED', 'SELF_ENROLL', 'QUOTA'] | None)
+    @classmethod
+    def normalize_category(cls, value):
+        return {'SELF': 'SELF_ENROLL', 'QUOTA_POOL': 'QUOTA'}.get(value, value) if isinstance(value, str) else value
+
     year: int = Field(default=2026, ge=2000, le=2100)
     school_id: int = Field(gt=0)
     batch: Literal[1, 2, 3, 4]
@@ -36,6 +44,10 @@ class PlanUpdate(BaseModel):
 
 
 class PlanOut(BaseModel):
+    @field_serializer('category', when_used='json')
+    def public_category(self, value: str) -> str:
+        return {'SELF_ENROLL': 'SELF', 'QUOTA': 'QUOTA_POOL'}.get(value, value)
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int

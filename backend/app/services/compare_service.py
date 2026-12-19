@@ -146,6 +146,7 @@ def compare_volunteer_case(
     modified_dataset = SnapshotDataset.model_validate(modified_dict)
 
     rule_params_in = RuleParamsIn(
+        control_line_op=base_rules.get("control_line_op", ">="),
         L=base_rules.get("L", settings.default_control_line_l),
         G1=base_rules.get("G1"),
         delta=base_rules.get("delta", settings.default_delta),
@@ -174,6 +175,7 @@ def compare_volunteer_case(
             mode="FULL",
             target_batch=None,
             executed_batches=compare_output.executed_batches,
+            invariants=compare_output.invariants,
             parent_run_id=base_run.id,
             status="COMPLETED",
             rule_params=compare_output.resolved_rule_params,

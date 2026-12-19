@@ -45,6 +45,7 @@ class EngineOutput(BaseModel):
     admissions: list[dict[str, Any]]
     admission_logs: list[dict[str, Any]]
     transfer_logs: list[dict[str, Any]]
+    invariants: dict[str, bool] = Field(default_factory=dict)
     invariants_passed: bool = True
 
 

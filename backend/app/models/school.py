@@ -1,4 +1,4 @@
-from sqlalchemy import CheckConstraint, Integer, String
+from sqlalchemy import Boolean, CheckConstraint, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin
@@ -21,4 +21,5 @@ class School(TimestampMixin, Base):
     school_type: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
     high_school_tier: Mapped[str | None] = mapped_column(String(32), nullable=True)
     unified_batch: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    self_recruit_flag: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     campus: Mapped[str | None] = mapped_column(String(64), nullable=True)
