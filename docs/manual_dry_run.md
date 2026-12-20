@@ -191,7 +191,7 @@ plan6：有效 2，录取 2（刘晴、黄涛），remain 0。**第三批无结�
 | T11 | 异常拦截 | 10 条脏数据用例，期望错误码：`DUPLICATE_EXAM_NO / INVALID_SCORE / DUPLICATE_TIE_SEQ / DUPLICATE_VOLUNTEER / VOLUNTEER_GAP / QUOTA_OVERFLOW / INVALID_PLAN / DUPLICATE_RANK / BELOW_MIN / INVALID_G1` |
 | T12 | 可重复 | 同快照同参数两次 FULL：admissions、transfers、plan_states、logs 完全一致；逐批 1→4 续跑 == FULL |
 | T13 | 跨梯度多志愿优先 | 6 所统招高中各 1 个名额；甲 720（第1档）填 6 个志愿，前 5 所被 760~800 的考生第1志愿占满；甲第6志愿 S6 在**第1档**先于乙 690（第2档）的第1志愿 S6 被检索 → 甲录 S6（vol_seq=6），乙 QUOTA_FULL |
-| T14 | 统计口径 | H1 最低录取分 711（张敏，第2批）≠ 末位考生 718（高远，第3批，志愿号 1，同分序号 1）；QUOTA_ALLOC q4 无人录取 → 最低录取分「无」、末位考生 null |
+| T14 | 统计口径 | H1 最低录取分 711（张敏，第2批）≠ 末位考生 718（高远，第3批，志愿号 1，同分序号 1）；PLAN #6 最低 632（刘晴）≠ 末位 671（黄涛，vol_seq 2）；QUOTA_ALLOC q4 无人录取 → 最低录取分「无」、末位考生 null |
 
 ## 7. 与实现核对
 
