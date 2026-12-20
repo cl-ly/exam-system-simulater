@@ -60,6 +60,7 @@ if (Test-PortOpen -Port 8000) {
     }
     New-Item -ItemType Directory -Force -Path (Join-Path $BackendDir "data") | Out-Null
     New-Item -ItemType Directory -Force -Path (Join-Path $BackendDir "snapshots") | Out-Null
+    $SeedScript = Join-Path $Root "scripts\seed_demo.py"
     Push-Location $BackendDir
     $prevPref = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
@@ -67,6 +68,12 @@ if (Test-PortOpen -Port 8000) {
         & $PythonExe -m alembic upgrade head
         if ($LASTEXITCODE -ne 0) {
             throw "alembic upgrade head 失败"
+        }
+        if (Test-Path $SeedScript) {
+            & $PythonExe $SeedScript
+            if ($LASTEXITCODE -ne 0) {
+                throw "默认演示数据初始化失败"
+            }
         }
     } finally {
         $ErrorActionPreference = $prevPref
