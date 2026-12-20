@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api import (
     candidates,
     cases,
+    data,
     health,
     plans,
     qualifications,
@@ -24,6 +25,8 @@ api_router.include_router(volunteers.router)
 api_router.include_router(runs.router)
 api_router.include_router(queries.router)
 api_router.include_router(cases.router)
+api_router.include_router(data.router)
+api_router.include_router(data.export_router)
 
 # Paths used by the Vue results dashboard.
 for path, handler in [
