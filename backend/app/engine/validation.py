@@ -1,6 +1,6 @@
 """基础数据校验（移植自前端 src/api/validation.js）。
 
-返回 issues 列表，每项 {row, field, code, message}；issues 为空即校验通过。
+返回 issues 列表，每项 {row, entity, id, field, code, message}；issues 为空即校验通过。
 测试 T11「异常拦截」用到的错误码均在此产生。
 """
 from .bands import BATCH_VOL_LIMIT
@@ -24,12 +24,20 @@ def _is_int(v, lo=1, hi=float('inf')):
 
 
 def validate_data(data, rules=None):
-    """校验快照数据。rules 为 None 时只校验字段与关联。"""
+    """校验快照数据。rules 为 None 时只校验字段与关联。
+
+    每条 issue 的定位字段：
+    - row：该记录在所属集合中的 1 基序号（规则级问题为 0）
+    - entity：schools / candidates / plans / quota_allocations / qualifications / volunteers / rules
+    - id：该记录的主键 id（规则级为 None）
+    """
     issues = []
     seen = set()
+    ctx = {'row': 0, 'entity': 'rules', 'id': None}
 
     def add(item, field, code, message):
-        issues.append({'row': 0, 'field': field, 'code': code, 'message': message})
+        issues.append({'row': ctx['row'], 'entity': ctx['entity'], 'id': ctx['id'],
+                       'field': field, 'code': code, 'message': message})
 
     def unique(item, key, field, code, message):
         ident = '%s:%s' % (code, key)
@@ -52,7 +60,8 @@ def validate_data(data, rules=None):
     schools = {s['id']: s for s in data['schools']}
     is_junior = lambda sid: schools.get(sid, {}).get('type') == 'JUNIOR'
 
-    for s in data['schools']:
+    for i, s in enumerate(data['schools'], 1):
+        ctx.update(row=i, entity='schools', id=s.get('id'))
         if not str(s.get('code', '')).strip():
             add(s, 'code', 'MISSING_CODE', '学校编号不能为空')
         if not str(s.get('name', '')).strip():
@@ -68,7 +77,8 @@ def validate_data(data, rules=None):
             add(s, 'self_recruit_flag', 'INVALID_SELF', '只有第三批高中可设置自招')
 
     candidates = {c['id'] for c in data['candidates']}
-    for c in data['candidates']:
+    for i, c in enumerate(data['candidates'], 1):
+        ctx.update(row=i, entity='candidates', id=c.get('id'))
         if not str(c.get('exam_no', '')).strip():
             add(c, 'exam_no', 'MISSING_EXAM_NO', '考生号不能为空')
         if not str(c.get('name', '')).strip():
@@ -84,7 +94,8 @@ def validate_data(data, rules=None):
                'DUPLICATE_TIE_SEQ', '同分序号重复')
 
     plans = {}
-    for p in data['plans']:
+    for i, p in enumerate(data['plans'], 1):
+        ctx.update(row=i, entity='plans', id=p.get('id'))
         school = schools.get(p.get('school_id'))
         batch = p.get('batch')
         category = {1: 'SELF', 2: 'QUOTA_POOL', 3: 'UNIFIED', 4: 'UNIFIED'}.get(batch)
@@ -105,12 +116,14 @@ def validate_data(data, rules=None):
         plans['%s:%s' % (p.get('school_id'), p.get('batch'))] = p
 
     if rules is not None:
-        for p in data['plans']:
+        for i, p in enumerate(data['plans'], 1):
+            ctx.update(row=i, entity='plans', id=p.get('id'))
             if p.get('batch', 0) < 3 and '%s:3' % p.get('school_id') not in plans:
                 add(p, 'school_id', 'NO_TARGET', '第一、二批须有本校第三批接收计划')
 
     allocated = {}
-    for q in data['quota_allocations']:
+    for i, q in enumerate(data['quota_allocations'], 1):
+        ctx.update(row=i, entity='quota_allocations', id=q.get('id'))
         pool = plans.get('%s:2' % q.get('school_id'))
         if not pool or pool.get('id') != q.get('plan_id'):
             add(q, 'plan_id', 'INVALID_POOL', '高中与名额分配池不匹配')
@@ -125,7 +138,8 @@ def validate_data(data, rules=None):
         if pool and s > pool.get('initial_quota', 0):
             add(q, 'initial_quota', 'QUOTA_OVERFLOW', '已分配人数超过第二批计划')
 
-    for q in data['qualifications']:
+    for i, q in enumerate(data['qualifications'], 1):
+        ctx.update(row=i, entity='qualifications', id=q.get('id'))
         if q.get('candidate_id') not in candidates:
             add(q, 'candidate_id', 'INVALID_CANDIDATE', '资格对应的考生不存在')
         if '%s:1' % q.get('school_id') not in plans:
@@ -141,7 +155,10 @@ def validate_data(data, rules=None):
                    'DUPLICATE_RANK', '校内考核排名重复')
 
     groups = {}
-    for v in data['volunteers']:
+    vol_row = {}
+    for i, v in enumerate(data['volunteers'], 1):
+        ctx.update(row=i, entity='volunteers', id=v.get('id'))
+        vol_row[id(v)] = (i, v.get('id'))
         if v.get('candidate_id') not in candidates:
             add(v, 'candidate_id', 'INVALID_CANDIDATE', '志愿对应的考生不存在')
         if not _is_int(v.get('batch'), 1, 4) or '%s:%s' % (v.get('target_school_id'), v.get('batch')) not in plans:
@@ -158,6 +175,7 @@ def validate_data(data, rules=None):
         ordered = sorted(group, key=lambda x: x.get('seq', 0))
         for i, v in enumerate(ordered):
             if v.get('seq', 0) > i + 1:
+                ctx.update(row=vol_row[id(v)][0], entity='volunteers', id=vol_row[id(v)][1])
                 add(v, 'seq', 'VOLUNTEER_GAP', '同一考生同批次的志愿序号应从 1 连续填写')
                 break
 

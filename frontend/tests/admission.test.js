@@ -1,6 +1,7 @@
 import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { mockRequest } from '../src/api/mock.js'
+import { buildGradientBands } from '../src/utils/bands.js'
 
 const get = (url, params) => mockRequest({ url, params })
 const post = (url, data) => mockRequest({ method: 'POST', url, data })
@@ -168,4 +169,11 @@ test('中规模按种子生成 2000 名可投档考生，保留已有运行', as
   assert.notEqual((await get('/runs/' + different.run_id)).data_version, run.data_version)
   await assert.rejects(post('/data/generate', { scale: 'large' }), hasIssue('INVALID_SCALE'))
   assert.equal((await get('/candidates')).total, 2000)
+})
+
+test('梯度线低于 L 时按 L 钳制，避免出现低于最低控制线的档位', () => {
+  const bands = buildGradientBands(480, 40, 492)
+  assert.equal(bands.length, 1)
+  assert.equal(bands[0].min, 492)
+  assert.equal(bands[0].range, '>= 492')
 })

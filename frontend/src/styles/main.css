@@ -29,7 +29,6 @@ body {
   outline-offset: 2px;
 }
 
-/* 等宽与表格数字对齐 */
 .tabular {
   font-variant-numeric: tabular-nums;
 }
@@ -39,7 +38,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* 页面通用布局块 */
 .page-shell {
   display: flex;
   flex-direction: column;
@@ -62,13 +60,6 @@ body {
   letter-spacing: -0.01em;
   color: var(--color-text-primary);
   text-wrap: balance;
-}
-
-.page-subtitle {
-  margin: var(--space-1) 0 0;
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
-  text-wrap: pretty;
 }
 
 .toolbar-actions {
@@ -104,7 +95,6 @@ body {
   color: var(--color-text-primary);
 }
 
-/* 表格与弹窗细节 */
 .el-table {
   font-variant-numeric: tabular-nums;
 }
@@ -118,6 +108,16 @@ body {
 .el-dialog__body,
 .el-drawer__body {
   overscroll-behavior: contain;
+}
+
+.el-dialog {
+  max-width: calc(100vw - 24px);
+}
+
+@media (max-width: 800px) {
+  :root {
+    scroll-padding-block-start: 100px;
+  }
 }
 
 .skip-link {

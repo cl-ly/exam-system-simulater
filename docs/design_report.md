@@ -1,24 +1,49 @@
-# 简化广州中考公办高中录取模拟系统 · 设计报告
+# 广 州 大 学 课 程 设 计 报 告
 
-**课程**：软件质量保证与测试实验 · **项目**：exam-system-simulater · **版本**：v1.0（alpha1.0 之后）
+**课程名称**：软件系统开发实践
+
+**项目名称**：简化广州中考公办高中录取模拟系统
+
+**学　　院**：计算机科学与网络工程学院
+
+**专业年级**：软件 243
+
+**成　　员**：组长、成员 1、成员 2、成员 3、成员 4（公开仓库已脱敏；姓名、学号见线下提交包）
+
+**完成情况**
+
+| 学号 | 姓名 | 身份 | 任务 | 任务占比 |
+|---|---|---|---|---|
+| 见线下提交包 | 组长 | 组长 | 前端和交互 | 21% |
+| 见线下提交包 | 成员 1 | 组员 | 规则引擎 | 21% |
+| 见线下提交包 | 成员 2 | 组员 | 后端与数据库 | 20% |
+| 见线下提交包 | 成员 3 | 组员 | 测试与报告 | 20% |
+| 见线下提交包 | 成员 4 | 组员 | 数据与仿真 | 18% |
+
+> **成员 3 的负责范围是「测试与报告」**：`backend/tests/`、`docs/`（小数据集、人工推演与 T01–T14 黄金用例、自动化回归、滑档 A/B、异常测试与对照表、设计报告）；其余章节为汇总各成员模块内容（统稿）。
+
+**已实现基本功能**：四批（自主招生、名额分配、第三批统招、第四批统招）投档模拟；梯度带、控制线、同分序号、名额隔离、余额结转；录取名单、计划完成、结转流水、考生轨迹与统计查询；高分滑档 A/B 对照；前端 Mock 6 类基础数据导入、固定 seed 生成与结果导出（真实后端 `data_io/` 待接入）。
+
+**额外实现功能（扩展功能）**：五条系统不变量自动校验（唯一录取、不超名额、资格合规、名额守恒、账实一致）；T01–T14 黄金用例回归与 111 项后端 pytest；统计口径（最低录取分、末位考生总分/志愿号/同分序号，无人录取返回「无」）；计划切分生产实现（10%/50%/40%，向下取整）；续跑规则变更/跳批/独立快照摘要拦截；恢复父状态重复流水校验；结转防重校验；前端 Mock 演示引擎可离线演示。
+
+**学生自评主要亮点**：规则引擎为纯函数、可重复运行（同参数两次 FULL 与逐批 1→4 结果完全一致）；黄金期望来自人工推演并冻结（golden-frozen；T14 PLAN#6 增补断言待成员 3 复核），不以程序输出反填期望；不变量在 6 组规则变体下恒成立；引擎按梯度/志愿/计划池分桶索引，保持投档顺序与日志语义不变。
+
+**学生自评主要缺陷**：成员 4 的 `data_io` 导入/生成/压测与全异常脏数据样例待接入；界面截图待补；15 万考生规模尚待验证（当前仅有 2000 人本地基准记录）。
 
 ---
 
-## 1. 项目概述
+## 一、课程设计目的
 
-本项目实现「简化广州中考公办高中录取模拟系统」：给定初中、高中、招生计划、名额分配、自主招生资格与考生志愿，按广州市中考录取规则逐批模拟投档，输出录取名单、计划完成情况、结转流水与逐考生投档轨迹，并支持「高分滑档」案例的 A/B 对照重跑。
+本课程设计从解决实际工程问题出发进行综合实践，强化软件工程需求分析、系统分析、系统实现与软件测试的能力，完成一个软件系统的开发工作。
 
-系统当前形态：
+本项目以「简化广州中考公办高中录取模拟系统」为对象，按「先人工推演 → 冻结黄金期望 → 实现对齐 → 自动化回归」的方式，训练团队协作（分支 `main ← dev ← feat/<成员>-<模块>`、PR 评审、交叉确认）、规则建模（梯度带、批次数、名额分配与余额结转）与软件质量保证（pytest 回归、不变量、边界与压力测试）的能力。
 
-- **前端**：Vue 3 + Vite + Element Plus + ECharts，4 个核心页面，内置一份「Mock 版」投档引擎（`frontend/src/api/mock.js`），可在无后端时完整演示。
-- **后端**：`backend/app/` 已按 engine / models / api / services / data_io 分层建好骨架；
-  本轮由成员 3 落地 **engine 的 Python 参考实现**（`backend/app/engine/`，规则移植自前端 mock，与 mock 同口径），用于黄金用例回归。
-- **测试**：前端 `node --test` 11 项（`frontend/tests/admission.test.js`）；
-  后端 `pytest` **51 项**（本次新增：golden 33 + invariants 18）。
+## 二、课程设计内容
 
-## 2. 需求分析
+- 设计题目：简化广州中考公办高中录取模拟系统
+- 技术栈：Python 3.11+ / FastAPI / SQLAlchemy / SQLite（大规模压测切 PostgreSQL）/ Vue 3 / Vite / Element Plus / ECharts / pytest / Docker Compose
 
-### 2.1 四类业务对象
+### 2.1 业务对象
 
 | 对象 | 说明 |
 |---|---|
@@ -31,22 +56,45 @@
 
 1. **梯度带**：以 G1 为第一梯度线，Δ 为间隔向下切带，`=G1` 归第 1 档；末档截至 L；低于 L 不投档（BELOW_L）。
 2. **第一批（自主招生）**：须有 PASS 资格、总分 ≥ L、达计划控制线；按校内考核排名 `rank` 升序录取至满额。
-3. **第二～四批**：严格按「梯度高→低 → 志愿 1→n → 计划池内总分↓、同分序号↑」投档；
-   第二批按 `(target_school_id, junior_id)` 隔离初中名额，无名额记 NOT_IN_POOL。
+3. **第二～四批**：严格按「梯度高→低 → 志愿 1→n → 计划池内总分↓、同分序号↑」投档；第二批按 `(target_school_id, junior_id)` 隔离初中名额，无名额记 NOT_IN_POOL。
 4. **余额结转**：第一批剩余 → 本校第三批（BATCH1_ROLLOVER）；第二批按高中汇总各初中池剩余 → 本校第三批（BATCH2_ROLLOVER）；初始化时「第二批总额 − 已分配」→ 本校第三批（INIT_ADJUST）。三、四批不互转，每笔只结转一次。
-5. **五条不变量**：唯一录取、不超有效名额、录取资格合规、`initial + in − out == admitted + remain`、汇总与明细一致。
+5. **五条不变量**：唯一录取、不超有效名额、录取资格合规、`initial + in − out == admitted + remain`、账实一致。
 6. **控制线比较符**：默认 `>=`，可切换 `>` 验证边界。
+7. **比例切分**：第三批高中总计划 400 人 → 自招 40 / 名额分配 200 / 统招 160（10% / 50% / 40%）。
 
-### 2.3 页面（前端 4 页）
+### 2.3 成员分工
 
-| 路由 | 页面 | 主要功能 |
-|---|---|---|
-| `/data` | 数据与计划管理 | 6 类基础数据页签、生成虚构数据（seed）、批量导入与异常样例 |
-| `/run` | 投档运行控制台 | 规则参数、运行前体检、完整/按批执行、5 条不变量、结转流水 |
-| `/results` | 结果查询与统计看板 | 指标卡、分布图、学校/计划/初中统计、考生轨迹、倒挂清单、导出 |
-| `/cases` | 高分滑档 A/B 对照 | 两组经典案例、改志愿重跑对比、A/B 日志 |
+| 成员 | 职责 | 负责目录 | 占比 |
+|---|---|---|---|
+| 组长 | 前端和交互 | `frontend/` | 21% |
+| 成员 1 | 规则引擎 | `backend/app/engine/`、`docs/rules.md` | 21% |
+| 成员 2 | 后端与数据库 | `backend/app/models/`、`api/`、`services/` | 20% |
+| 成员 3 | 测试与报告 | `backend/tests/`、`docs/` | 20% |
+| 成员 4 | 数据与仿真 | `backend/app/data_io/` | 18% |
 
-## 3. 系统架构
+### 2.4 成员 3（测试与报告）的交付
+
+1. 小数据集：2 初中（J1/J2）、4 高中（H1 三批全流程、H2 三批纯统招、H3 四批统招、H4 三批无自招）、16 考生；`docs/test_dataset.md`、`backend/tests/golden/small_dataset.json`。
+2. 人工推演 + 黄金用例：`docs/manual_dry_run.md`、`backend/tests/golden/T01~T14.json`（golden-frozen）。
+3. 自动化回归：`test_engine_golden.py`（37 项）、`test_invariants.py`（19 项）。
+4. 两个高分滑档 A/B 案例：`test_cases_ab.py`（4 项）。
+5. 异常测试 T11 与《预期与实际对照表》：`docs/test_comparison.md`。
+6. 设计报告、个人工作说明、提交清单核对：`docs/design_report.md`、`personal_work.md`、`submission_checklist.md`、`golden_crosscheck.md`。
+
+## 三、项目环境要求
+
+1. 硬件需求：普通 PC（建议 4 核 8GB 以上）
+2. 软件需求：Windows / Linux / macOS
+3. 运行环境：
+   - Python 3.11+，`pip install -r backend/requirements-dev.txt`（pytest）
+   - Node.js 18+；`npm --prefix frontend ci && npm --prefix frontend test`
+   - 浏览器（Edge / Chrome）打开前端 4 个页面
+   - 可选：Docker Compose（前端 8080 / 后端 8000）
+4. 开发工具：FastAPI / SQLAlchemy / SQLite（PostgreSQL）/ Vue 3 / Vite / Element Plus / ECharts / pytest / Docker
+
+## 四、功能算法设计
+
+### 4.1 总体架构
 
 ```
 frontend (Vue3/Vite)  ──HTTP──▶  backend (FastAPI)
@@ -55,92 +103,76 @@ frontend (Vue3/Vite)  ──HTTP──▶  backend (FastAPI)
   src/api/client.js 接口层           app/services/ 快照、编排、查询
                                      app/data_io/  导入校验、生成、导出
                                      tests/        pytest 黄金用例回归
-data/demo/  演示数据集（small16）
+data/demo/  演示数据占位
 docs/       设计、推演、对照、部署、演示文档
 ```
 
-**分层原则**：
+**分层原则**：录取逻辑仅存在于 `backend/app/engine/`；`api/` 与 `services/` 不写投档判断。引擎为纯函数：`run_full(snapshot, rule_params)` → `{admissions, logs, transfers, plan_states, invariants, ...}`，不依赖数据库。
 
-- 录取逻辑仅存在于 `backend/app/engine/`；`api/` 与 `services/` 不写投档判断。
-- 引擎为纯函数：`run_full(snapshot, rule_params)` → `{admissions, logs, transfers, plan_states, invariants, ...}`，不依赖数据库。
-
-## 4. 投档算法设计（engine）
-
-### 4.1 模块
+### 4.2 engine 模块（成员 1 规则引擎）
 
 | 文件 | 职责 |
 |---|---|
 | `bands.py` | `build_gradient_bands(g1, delta, l)`、`calc_auto_g1`（前 10% 自动 G1）、`band_of` |
+| `plan_split.py` | `split_total_quota`：总计划按 10% / 50% / 余额切分，向下取整，第四批不切前两批 |
 | `batch1.py` | 第一批自招：资格 / 控制线 / 排名 |
-| `batch234.py` | 第二～四批：梯度→志愿→总分排序；第二批名额隔离 |
-| `rollover.py` | INIT_ADJUST / BATCH1_ROLLOVER / BATCH2_ROLLOVER |
-| `invariants.py` | 五条不变量断言 |
-| `runner.py` | `run_full` / `run_batches`（完整与按批续跑） |
-| `validation.py` | 基础数据与规则校验（错误码，T11 用） |
+| `batch234.py` | 第二～四批：梯度→志愿→总分排序；第二批名额隔离；按档/志愿/计划池分桶索引 |
+| `rollover.py` | INIT_ADJUST / BATCH1_ROLLOVER / BATCH2_ROLLOVER；显式防重结转校验 |
+| `invariants.py` | 五条不变量断言（含余额与未录取人数核对） |
+| `runner.py` | `run_full` / `run_batches`（参数解析、续跑与批次校验、快照 `data_version`） |
+| `validation.py` | 基础数据与规则校验（issue 带 row / entity / id 定位） |
 | `results.py` | 考生级结果与原因码派生（PENDING / NO_VOLUNTEER 等） |
+| `stats.py` | 统计口径：最低录取分、末位考生（总分、志愿号、同分序号） |
 
-### 4.2 关键流程（默认参数 L=492, G1=712, Δ=40）
+### 4.3 梯度带与投档算法（默认参数 L=492, G1=712, Δ=40）
 
-- 梯度带：`[712,∞) [672,712) [632,672) [592,632) [552,592) [512,552) [492,512)`。
-- 第二批处理 4 个 QUOTA_ALLOC 池；`NOT_IN_POOL` 在每档、每志愿序扫描前预判。
-- 结转发生在批末：先 BATCH1，后 BATCH2；目标为「本校 batch=3 的 PLAN 状态」。
-- 不变量在每次运行末尾统一计算，5 个布尔值随结果返回。
+- 计划切分：`split_total_quota(T, unified_batch, self_recruit, quota_enabled)` 按 10% / 50% / 余额切分并向下取整，400→40/200/160、405→40/202/163；第四批返回 `(0, 0, T)`。完整规则见 `docs/rules.md`。
+- 梯度带：`[712,∞) [672,712) [632,672) [592,632) [552,592) [512,552) [492,512)`
+  `=G1` 归第 1 档、`G1−1` 归第 2 档、末档下界为 L、`L−1` 为 BELOW_L。
+- 第一批：资格 PASS → 总分 ≥ L → 达计划控制线 → 校内考核排名升序录至满额；无资格 NO_QUALIFICATION、未达线 BELOW_CONTROL、排名靠后 RANK_INSUFFICIENT。
+- 第二～四批：外层固定为「梯度带 → 志愿序 → 计划池」；第二批额外按 junior 隔离名额（无名额 NOT_IN_POOL）。同分排序 `key=(-total_score, tie_seq)`。T13 验证「跨梯度多志愿优先」：高梯度第 6 志愿早于低梯度第 1 志愿。实现先按 `(band, vol, plan)` 分桶排序再按同一顺序消费，避免逐计划扫描全体考生。
+- 结转：批末先 BATCH1 后 BATCH2，目标为本校 batch=3 的 PLAN 状态；初始化对「第二批总额 − 已分配」执行 INIT_ADJUST；`transferred_out` 非 0 或同源同因重复时 `_assert_transfer_allowed` 报错，流水键集合保证 O(1) 防重；恢复父状态时若流水条数不等于唯一键数抛 `TransferError`。
+- 五条不变量：`unique_admission`、`no_over_capacity`、`valid_admission`、`plan_conservation`、`stats_consistent`（admitted 合计 == 明细条数；remain 合计 == effective − out − admitted；未录取人数 == 考生数 − 录取数）。
+- 续跑校验：全新 BATCH 只能从第 1 批开始（或 FULL 一次跑完）；续跑只能执行 `completed_batch + 1`；越界/跳批/回退/对已完成运行续跑 → `ValidationError(INVALID_BATCH)`；续跑改规则参数 → `ValidationError(RULES_CHANGED)`；引擎独立计算业务数据摘要（忽略输入自带的 `data_version` 字段），与父状态不一致 → `DATA_VERSION_MISMATCH`；非法规则参数统一转 `ValidationError`。
+- 日志与统计：ADMIT/SKIP 全量记录批次、档位、志愿、计划、余额；低于 L 的 `BELOW_L` 统一在第一批结束后补记，使 FULL 与逐批运行日志顺序一致；最低录取分与末位考生分别按 `min(score)` 与 `max(admit_order)` 计算，无人录取返回「无」。
 
-### 4.3 设计要点
+### 4.4 数据模型与接口设计（成员 2）
 
-- **禁止按考生逐人扫描全部志愿**：外层循环是「梯度带 → 志愿序 → 计划池」，保证同一志愿序下先到先得。
-- **同分排序**：`key=(-total_score, tie_seq)`；同分序号小者优先。
-- **幂等**：结转只在对应批次末尾执行一次，续跑从父快照的 plan_states 继承，不重复累加。
+- 11 张表：`school` / `candidate` / `plan` / `quota_allocation` / `qualification` / `volunteer` / `run` / `run_plan_state` / `admission` / `admission_log` / `transfer_log`。
+- 接口：`POST /api/runs/validate`（运行前体检）、`POST /api/runs`（FULL / BATCH，`parent_run_id`）、四维查询（考生轨迹/计划/高中/初中）、`POST /api/cases/compare`（滑档 A/B）、数据模板/导入/生成/导出。
+- 统计口径：分列最低录取分与末位考生（总分/志愿号/同分序号），无人录取返回「无」。
 
-## 5. 数据模型（成员 2 负责，11 表）
+## 五、模块展示说明
 
-`school` / `candidate` / `plan` / `quota_allocation` / `qualification` / `volunteer` / `run` / `run_plan_state` / `admission` / `admission_log` / `transfer_log`。
-其中 `run_plan_state.transferred_out` 记录转出；`volunteer.target_school_id` 同批去重、序号连续。
+### 5.1 前端 4 页
 
-## 6. 接口设计（规划，成员 2）
-
-- `POST /api/runs/validate` 运行前体检（拦截重复、越界、跳号、名额超池、计划非法组合等）。
-- `POST /api/runs`（FULL / BATCH，`parent_run_id` 关联）→ 调引擎、存 `result_hash`、历史只读。
-- 查询：按考生（逐志愿轨迹与原因码）、计划、高中、初中；统计分列最低录取分与末位考生（总分/志愿号/同分序号），无人录取返回「无」。
-- `POST /api/cases/compare` 滑档 A/B：同一快照仅改指定考生志愿重跑，返回前后变化。
-- 数据：`GET /api/data/template/{entity}`、`POST /api/data/import`、`POST /api/data/generate`、`GET /api/export/{run_id}`。
-
-> 当前仓库后端仅落地 engine（本次），api / models / services / data_io 仍为骨架，由成员 2、4 继续。
-
-## 7. 测试设计（成员 3，本次完成）
-
-| 产物 | 内容 |
-|---|---|
-| `backend/tests/golden/small_dataset.json` | 小数据集：2 初中、4 高中、16 考生、7 计划、4 名额、3 资格、20 志愿 |
-| `backend/tests/golden/T01~T12.json` + `index.json` | 12 必测场景黄金期望，标记 frozen |
-| `backend/tests/test_engine_golden.py` | 33 项：T01–T12 逐场景断言 + T11 十条脏数据 + 文件规范 |
-| `backend/tests/test_invariants.py` | 18 项：5 条不变量、边界分数、名额隔离、幂等结转、可重复、400 人切分、6 组规则变体 |
-| `backend/tests/test_cases_ab.py` | 4 项：两个高分滑档案例的 A/B 对照 |
-| `docs/manual_dry_run.md` | 逐轮手工推演（先于编码）+ T02–T12 推演要点 |
-| `docs/test_dataset.md` | 数据集设计与覆盖矩阵 |
-| `docs/test_comparison.md` | 预期与实际对照表（51 项全通过） |
-
-**结果**：`python -m pytest backend/tests -q` → **51 passed**。
-
-## 8. 部署与运行
-
-- 前端：`npm --prefix frontend ci && npm --prefix frontend test`（Node 内置测试）。
-- 后端测试：`python -m pytest backend/tests -q`（需 Python 3.11+、pytest）。
-- 一键：`docker compose up --build -d`（前端 8080 / 后端 8000）；或 `.\scripts\start.ps1`。
-
-## 9. 当前进度与后续
-
-| 成员 | 模块 | 状态 |
+| 路由 | 页面 | 主要功能 |
 |---|---|---|
-| 1 | engine/ 规则引擎、docs/rules.md | 前端 mock 已实现；Python 引擎为成员 3 移植的参考实现，待成员 1 确认 |
-| 2 | models/api/services | 骨架已有，待实现 |
-| 3 | 测试与报告 | **本次完成**：小数据集、T01–T12、三份测试、对照表、本报告 |
-| 4 | data_io/导入导出/压测 | 骨架已有，待实现 |
+| `/data` | 数据与计划管理 | 6 类基础数据页签、生成虚构数据（seed）、批量导入与异常样例（导入/生成/导出目前为 Mock 演示，真实后端待接入） |
+| `/run` | 投档运行控制台 | 规则参数、运行前体检、完整/按批执行、5 条不变量、结转流水 |
+| `/results` | 结果查询与统计看板 | 指标卡、分布图、学校/计划/初中统计、考生轨迹、倒挂清单、导出 |
+| `/cases` | 高分滑档 A/B 对照 | 两组经典案例、改志愿重跑对比、A/B 日志 |
 
-**待办**：成员 1 核对 Python 引擎与最终规则；成员 2 接入接口；成员 4 提供全异常脏数据样例与压测；统稿补充 4 页界面截图；最终提交清单核对。
+> 界面截图待统稿按模板补入（见线下提交包）。
 
-## 10. 总结
+### 5.2 测试过程与结果
 
-本次以「先人工推演、后黄金冻结、再回归验证」的方式完成了成员 3 的全部交付：
-用 16 考生的最小数据集覆盖了梯度边界、控制线边界、同分、空志愿与名额隔离；12 个必测场景、51 项 pytest 断言全部通过；
-并把投档规则做成了可执行的 Python 引擎（bands / batch1 / batch234 / rollover / invariants / runner）。
+- **策略**：先人工推演 → 冻结黄金期望（golden-frozen；T14 PLAN#6 增补断言待成员 3 复核）→ 引擎对齐实现 → pytest 回归。不一致先查 `docs/manual_dry_run.md`，禁止用程序输出反填期望。
+- **小数据集**：`backend/tests/golden/small_dataset.json`：2 初中（J1/J2）、4 高中（H1 三批全流程、H2 三批纯统招、H3 四批统招、H4 三批无自招）、16 考生、7 计划、4 条名额分配、3 条资格、20 条志愿。
+- **黄金场景 T01–T14**：T01 基准全流程；T02 梯度边界；T03 控制线边界；T04 同分序号；T05 第一批自招（含 NO_QUALIFICATION / RANK_INSUFFICIENT）；T06 名额隔离 + INIT_ADJUST；T07/T08 第一批/第二批余额结转；T09 空志愿与待定；T10 志愿序；T11 异常拦截（10 条脏数据）；T12 可重复运行；T13 跨梯度多志愿优先；T14 统计口径。
+- **自动化回归**：`test_engine_golden.py` 37 项；`test_invariants.py` 19 项（5 条不变量、边界分数 =L/L-1/=G1/G1-1、名额隔离、幂等结转、可重复运行、规则变体、400 人比例切分 40/200/160、续跑/批次校验、统计口径、issue 定位、防重结转）；`test_cases_ab.py` 4 项（两个高分滑档 A/B 案例）；`test_plan_split.py` 19 项（400/405 比例切分、非整除 floor、第四批不切）；`test_engine_guards.py` 16 项（非法参数统一 ValidationError、独立 `data_version` 摘要、恢复父状态重复流水、BELOW_L 日志时机一致）；其余为 API/迁移/快照/CRUD 集成测试。
+- **前端测试**：`frontend/tests/admission.test.js` 12 项（node:test）。
+- **结果**：`python -X utf8 -m pytest backend/tests -q` → **111 passed**。不变量在 6 组规则变体下恒成立；最低录取分 711 ≠ 末位考生 718（H1）、最低 632 ≠ 末位 671（PLAN#6）的统计口径由 T14 断言。
+
+### 5.3 部署与运行
+
+- 前端：`npm --prefix frontend ci && npm --prefix frontend test`
+- 后端测试：`python -X utf8 -m pytest backend/tests -q`（Python 3.11+、pytest，见 `backend/requirements-dev.txt`）
+- 一键：`docker compose up --build -d`（前端 8080 / 后端 8000）；或 `.\scripts\start.ps1`
+
+## 六、课程设计体会
+
+- **测试先行**：先按规则手工推演、冻结黄金期望，再让实现对齐；出现不一致先查推演是否正确，不用程序输出反填期望。
+- **规则隔离**：录取逻辑只在 `backend/app/engine/`，纯函数、无数据库依赖，便于回归与复用。
+- **团队协作**：分支按 `main ← dev ← feat/<成员>-<模块>`，PR 评审；`engine/` 与 `tests/golden/` 的改动须成员 1 与成员 3 交叉确认。
+- **不足与改进**：成员 4 的 `data_io` 导入/生成/压测与全异常脏数据样例待接入；界面截图与模板终稿待统稿；跨语言口径（Python 引擎与前端 mock）只验证到测试覆盖的场景；15 万考生规模尚待验证（当前仅有 2000 人本地基准记录）。

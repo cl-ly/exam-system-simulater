@@ -2,8 +2,7 @@
   <div class="page-shell">
     <div class="page-header">
       <div>
-        <h1 class="page-title">数据与计划管理</h1>
-        <p class="page-subtitle">维护高中、初中、考生、招生计划、名额分配、自招资格与志愿，支持批量校验导入与固定种子生成</p>
+        <h1 class="page-title">数据与计划</h1>
       </div>
       <div class="toolbar-actions">
         <el-popover placement="bottom-end" :width="260" trigger="click">
@@ -49,6 +48,7 @@
           <el-icon><Plus /></el-icon>
           <span>新增{{ currentTabLabel }}</span>
         </el-button>
+        <el-button plain type="primary" @click="$router.push('/run')">去模拟投档 →</el-button>
       </div>
     </div>
 
@@ -94,7 +94,6 @@
         </div>
       </div>
 
-      <!-- 主表格 -->
       <div class="table-wrap" role="region" :aria-label="`${currentTabLabel}数据表`" tabindex="0">
         <el-table v-loading="loading" :data="rows" border stripe empty-text="暂无数据，可点击上方新增或生成虚构数据">
           <template v-if="activeTab === 'high_schools'">
@@ -204,12 +203,10 @@
         />
       </div>
 
-      <!-- 第二批名额分配明细子表 -->
       <div v-if="activeTab === 'plans'" class="sub-section">
         <div class="section-head">
           <div>
             <h2 class="section-title">第二批名额分配明细</h2>
-            <p class="sub-note">按高中与所属初中独立隔离，未录满名额于第二批结束后转入本校第三批</p>
           </div>
           <el-button size="small" :disabled="quotaHighOptions.length === 0" @click="openQuotaCreate">
             <el-icon><Plus /></el-icon>
@@ -241,7 +238,6 @@
       </div>
     </section>
 
-    <!-- 新增 / 编辑弹窗 -->
     <el-dialog v-model="formVisible" :title="`${editingId ? '编辑' : '新增'}${currentTabLabel}`" width="520px">
       <el-form ref="formRef" :model="formModel" :rules="formRules" label-width="112px">
         <template v-if="activeTab === 'high_schools' || activeTab === 'junior_schools'">
@@ -406,7 +402,6 @@
       </template>
     </el-dialog>
 
-    <!-- 新增 / 编辑第二批名额分配弹窗 -->
     <el-dialog
       v-model="quotaDialogVisible"
       :title="editingQuotaId ? '编辑第二批名额分配' : '新增第二批名额分配'"
@@ -442,7 +437,6 @@
       </template>
     </el-dialog>
 
-    <!-- 批量导入弹窗 -->
     <el-dialog v-model="importVisible" title="批量导入与逐行校验" width="660px">
       <div class="import-box">
         <p v-if="appStore.mockMode">按模板追加 UTF-8 CSV 或 XLSX 首张表。刷新页面将重置演示数据。</p>
@@ -484,7 +478,6 @@
       </div>
     </el-dialog>
 
-    <!-- 可复现虚构数据生成弹窗 -->
     <el-dialog v-model="genVisible" title="可复现虚构数据生成" width="480px">
       <p v-if="appStore.mockMode">生成后替换当前基础数据，保留本次会话的历史运行。小样例固定使用种子 2026。</p>
       <el-form :model="genForm" label-width="96px">
@@ -518,6 +511,7 @@ import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '@/api/client'
 import { BATCH_OPTIONS } from '@/constants/reasons'
+import { fetchAllPages } from '@/api/adapter'
 import { BATCH_VOL_LIMIT } from '@/utils/bands'
 import { useAppStore } from '@/stores/app'
 
@@ -703,7 +697,6 @@ const quotaRules = {
   initial_quota: [{ required: true, message: '请输入分配名额', trigger: 'change' }]
 }
 
-// 表单字段联动
 watch(
   () => formModel.value.unified_batch,
   (val) => {
@@ -775,19 +768,11 @@ async function searchCandidates(query = '') {
   }
 }
 
-async function allRows(entity) {
-  const items = []
-  for (let page = 1; ; page++) {
-    const result = await api.listEntities(entity, { page, page_size: 500 })
-    if (!result.items?.length) break
-    items.push(...result.items)
-    if (items.length >= (result.total ?? items.length)) break
-  }
-  return items
-}
-
 async function loadLookups() {
-  const [schools, plans] = await Promise.all([allRows('schools'), allRows('plans')])
+  const [schools, plans] = await Promise.all([
+    fetchAllPages((p) => api.listEntities('schools', p)),
+    fetchAllPages((p) => api.listEntities('plans', p))
+  ])
   allSchools.value = schools
   allPlans.value = plans
 }
@@ -799,14 +784,14 @@ async function loadTable() {
     await loadLookups()
     const params = { page: page.value, page_size: pageSize.value }
     if (keyword.value.trim()) params.keyword = keyword.value.trim()
-    if (activeTab.value === 'high_schools') params.type = 'HIGH'
-    if (activeTab.value === 'junior_schools') params.type = 'JUNIOR'
+    if (activeTab.value === 'high_schools') params.school_type = 'HIGH'
+    if (activeTab.value === 'junior_schools') params.school_type = 'JUNIOR'
     const res = await api.listEntities(entityApiPath(), params)
     rows.value = res.items || []
     total.value = res.total ?? rows.value.length
 
     if (activeTab.value === 'plans') {
-      quotaRows.value = await allRows('quota-allocations')
+      quotaRows.value = await fetchAllPages((p) => api.listEntities('quota-allocations', p))
     }
   } catch (err) {
     loadError.value = err.message || '加载基础数据失败'
@@ -923,7 +908,6 @@ async function submitForm() {
     formVisible.value = false
     await loadTable()
   } catch {
-    // 错误已由全局拦截器提示
   } finally {
     saving.value = false
   }
@@ -936,7 +920,6 @@ async function handleDelete(id) {
     ElMessage.success('已删除')
     await loadTable()
   } catch {
-    // 错误已提示
   } finally {
     deletingId.value = null
   }
@@ -1003,7 +986,6 @@ async function submitQuota() {
     quotaDialogVisible.value = false
     await loadTable()
   } catch {
-    // 错误已提示
   } finally {
     savingQuota.value = false
   }
@@ -1016,7 +998,6 @@ async function handleDeleteQuota(id) {
     ElMessage.success('已删除')
     await loadTable()
   } catch {
-    // 错误已提示
   } finally {
     deletingQuotaId.value = null
   }
@@ -1037,7 +1018,6 @@ async function handleDownloadTemplate(entity) {
     a.click()
     URL.revokeObjectURL(url)
   } catch {
-    // 错误已提示
   }
 }
 
@@ -1077,7 +1057,7 @@ async function submitImport(demoDirty) {
       importErrors.value = errs
       await nextTick()
       errorSummaryRef.value?.focus()
-    } else {
+    } else if (!err.response) {
       ElMessage.error(err.message || '导入失败')
     }
   } finally {
@@ -1098,7 +1078,6 @@ async function submitGenerate() {
     if (genResult.value.run_id) appStore.setActiveRun(genResult.value.run_id)
     await Promise.all([loadTable(), appStore.refreshRuns()])
   } catch {
-    // 错误已提示
   } finally {
     generating.value = false
   }
@@ -1120,6 +1099,27 @@ onMounted(loadTable)
 </script>
 
 <style scoped>
+.toolbar-actions .el-button {
+  margin-left: 0;
+}
+
+@media (max-width: 540px) {
+  .toolbar-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .toolbar-actions .el-button:last-child {
+    grid-column: 1 / -1;
+  }
+  .pagination-row {
+    flex-wrap: wrap;
+  }
+  .surface-card {
+    padding: 14px;
+  }
+}
+
 .tab-toolbar {
   display: flex;
   align-items: center;
@@ -1166,12 +1166,6 @@ onMounted(loadTable)
   margin-top: var(--space-6);
   padding-top: var(--space-5);
   border-top: 1px solid var(--color-border);
-}
-
-.sub-note {
-  margin: 4px 0 0;
-  font-size: 0.8125rem;
-  color: var(--color-text-muted);
 }
 
 .tpl-popover {

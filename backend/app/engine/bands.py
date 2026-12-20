@@ -48,10 +48,17 @@ def build_gradient_bands(g1, delta, line_min):
 
 
 def calc_auto_g1(candidates, line_min=492):
-    """前 10% 自动梯度线：取第 ceil(n*10%) 名的分数，且不低于最低控制线。"""
-    if not candidates:
+    """前 10% 自动梯度线：取第 ceil(n*10%) 名的分数，且不低于最低控制线。
+
+    分数非法或缺失的考生由 validate_data 拦截，这里只参与合法整数分数排序。
+    """
+    scores = sorted(
+        (c['total_score'] for c in candidates
+         if isinstance(c.get('total_score'), int)
+         and not isinstance(c.get('total_score'), bool)),
+        reverse=True)
+    if not scores:
         return int(line_min)
-    scores = sorted((int(c['total_score']) for c in candidates), reverse=True)
     rank_idx = max(0, -(-len(scores) * 10 // 100) - 1)  # ceil(n*0.1)-1
     return max(int(line_min), scores[rank_idx])
 

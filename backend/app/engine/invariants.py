@@ -17,15 +17,16 @@ def check_invariants(sim):
     unique_ok = len({a['candidate_id'] for a in admissions}) == len(admissions)
     over_cap_ok = all(p['admitted'] <= p['effective'] for p in plan_states)
 
+    state_by_key = {(p['plan_scope'], p['ref_plan_id']): p for p in plan_states}
+    pass_quals = {(q['candidate_id'], q['school_id']) for q in snapshot['qualifications']
+                  if q['status'] == 'PASS'}
     valid_ok = True
     for a in admissions:
         c = cand_map.get(a['candidate_id'])
         if not c or c['total_score'] < sim.line_min:
             valid_ok = False
             break
-        ps = next((p for p in plan_states
-                   if p['plan_scope'] == a['plan_scope']
-                   and p['ref_plan_id'] == a['ref_plan_id']), None)
+        ps = state_by_key.get((a['plan_scope'], a['ref_plan_id']))
         if not ps or not sim.meets_control(c['total_score'], ps['control_line']):
             valid_ok = False
             break
@@ -33,14 +34,9 @@ def check_invariants(sim):
         if not vol or vol['target_school_id'] != a['school_id']:
             valid_ok = False
             break
-        if a['batch'] == 1:
-            has_qual = any(q['candidate_id'] == a['candidate_id']
-                           and q['school_id'] == a['school_id']
-                           and q['status'] == 'PASS'
-                           for q in snapshot['qualifications'])
-            if not has_qual:
-                valid_ok = False
-                break
+        if a['batch'] == 1 and (a['candidate_id'], a['school_id']) not in pass_quals:
+            valid_ok = False
+            break
         if a['batch'] == 2 and ps.get('junior_id') != c['junior_id']:
             valid_ok = False
             break
@@ -55,7 +51,17 @@ def check_invariants(sim):
         p['initial'] + p['transferred_in'] - p['transferred_out'] == p['admitted'] + p['remain']
         for p in plan_states)
 
-    stats_ok = sum(p['admitted'] for p in plan_states) == len(admissions)
+    # 第 5 条「账实一致」补全：汇总录取数 == 明细条数；
+    # 余额（remain 合计）== 有效名额 − 转出 − 已录；未录取人数 == 考生总数 − 录取明细条数。
+    total_admitted = sum(p['admitted'] for p in plan_states)
+    total_remain = sum(p['remain'] for p in plan_states)
+    total_effective = sum(p['effective'] for p in plan_states)
+    total_out = sum(p['transferred_out'] for p in plan_states)
+    admitted_ids = {a['candidate_id'] for a in admissions}
+    unadmitted = sum(1 for c in snapshot['candidates'] if c['id'] not in admitted_ids)
+    stats_ok = (total_admitted == len(admissions)
+                and total_remain == total_effective - total_out - total_admitted
+                and unadmitted == len(snapshot['candidates']) - len(admissions))
 
     return {
         'unique_admission': unique_ok,

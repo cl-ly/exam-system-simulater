@@ -7,7 +7,33 @@
 """
 
 
+class TransferError(ValueError):
+    """结转防重校验失败。"""
+
+
+def _assert_transfer_allowed(sim, ps, amount, reason):
+    """显式防重：源计划未结转、金额为源剩余、同源同因无历史记录。"""
+    if amount <= 0 or amount != ps['remain']:
+        raise TransferError('结转金额必须等于源计划剩余名额（amount=%s remain=%s）'
+                            % (amount, ps['remain']))
+    if ps['transferred_out'] != 0:
+        raise TransferError('源计划已结转（transferred_out=%s），禁止重复结转'
+                            % ps['transferred_out'])
+    key = (reason, ps['plan_scope'], ps['ref_plan_id'])
+    if key in sim.transfer_keys:
+        raise TransferError('已有同源同因结转记录: %s source=%s'
+                            % (reason, ps['ref_plan_id']))
+
+
+def assert_transfer_uniqueness(sim):
+    """每次结转后复查：同 (reason, source_plan_scope, source_plan_id) 只允许一条。"""
+    keys = [(t['reason'], t['source_plan_scope'], t['source_plan_id']) for t in sim.transfers]
+    if len(keys) != len(set(keys)):
+        raise TransferError('结转流水存在重复记录: %r' % keys)
+
+
 def _transfer(sim, ps, target, amount, reason):
+    _assert_transfer_allowed(sim, ps, amount, reason)
     ps['transferred_out'] += amount
     ps['remain'] = 0
     target['transferred_in'] += amount
@@ -24,6 +50,7 @@ def _transfer(sim, ps, target, amount, reason):
         'amount': amount,
         'reason': reason,
     })
+    sim.transfer_keys.add((reason, ps['plan_scope'], ps['ref_plan_id']))
 
 
 def apply_init_adjust(sim):
@@ -38,6 +65,9 @@ def apply_init_adjust(sim):
                        if p['batch'] == 3 and p['school_id'] == pool['school_id']), None)
         if target is None:
             continue
+        key = ('INIT_ADJUST', 'PLAN', pool['id'])
+        if key in sim.transfer_keys:
+            raise TransferError('INIT_ADJUST 重复: plan %s' % pool['id'])
         target['initial'] += amount
         target['effective'] += amount
         target['remain'] += amount
@@ -52,6 +82,7 @@ def apply_init_adjust(sim):
             'amount': amount,
             'reason': 'INIT_ADJUST',
         })
+        sim.transfer_keys.add(key)
 
 
 def rollover_batch1(sim):

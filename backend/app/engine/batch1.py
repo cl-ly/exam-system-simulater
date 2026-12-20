@@ -7,17 +7,25 @@
 3. 通过者按校内考核排名 rank 升序，排名靠前者优先，录满即止；名额已满记 RANK_INSUFFICIENT。
 4. 本批未用完的名额一次性结转至本校第三批（BATCH1_ROLLOVER）。
 """
+from collections import defaultdict
+
 from .rollover import rollover_batch1
 
 
 def run_batch1(sim):
     b1_plans = [ps for ps in sim.plan_states if ps['batch'] == 1]
+    choice_by_candidate = {v['candidate_id']: v for v in sim.snapshot['volunteers']
+                           if v['batch'] == 1 and v['seq'] == 1}
+    applicants_by_school = defaultdict(list)
+    for c in sim.snapshot['candidates']:
+        v = choice_by_candidate.get(c['id'])
+        if v:
+            applicants_by_school[v['target_school_id']].append(c)
+    pass_quals = {(q['candidate_id'], q['school_id']): q
+                  for q in sim.snapshot['qualifications'] if q['status'] == 'PASS'}
+
     for ps in b1_plans:
-        applicants = []
-        for c in sim.snapshot['candidates']:
-            v = sim.vol(c['id'], 1, 1)
-            if v and v['target_school_id'] == ps['school_id']:
-                applicants.append(c)
+        applicants = applicants_by_school.get(ps['school_id'], [])
 
         eligible = []
         for c in applicants:
@@ -27,9 +35,7 @@ def run_batch1(sim):
             if c['total_score'] < sim.line_min:
                 sim.log(1, None, 1, ps, c, 'SKIP', 'BELOW_L')
                 continue
-            qual = next((q for q in sim.snapshot['qualifications']
-                         if q['candidate_id'] == c['id'] and q['school_id'] == ps['school_id']
-                         and q['status'] == 'PASS'), None)
+            qual = pass_quals.get((c['id'], ps['school_id']))
             if not qual:
                 sim.log(1, None, 1, ps, c, 'SKIP', 'NO_QUALIFICATION')
                 continue

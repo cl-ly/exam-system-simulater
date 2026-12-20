@@ -1,0 +1,283 @@
+{
+  "name": "t13_cross_band_volunteer",
+  "description": "跨梯度多志愿优先：高梯度考生甲(720) 第 1~6 志愿；低梯度考生乙(690) 第 1 志愿同为 S6。甲在梯度带1 的 第6志愿 S6 先录，乙在梯度带2 的第1志愿 S6 被 QUOTA_FULL。",
+  "schools": [
+    {
+      "id": 1,
+      "code": "J1",
+      "name": "第一初中",
+      "type": "JUNIOR",
+      "unified_batch": null,
+      "self_recruit_flag": false
+    },
+    {
+      "id": 2,
+      "code": "S1",
+      "name": "统招高中1",
+      "type": "HIGH",
+      "unified_batch": 3,
+      "self_recruit_flag": false
+    },
+    {
+      "id": 3,
+      "code": "S2",
+      "name": "统招高中2",
+      "type": "HIGH",
+      "unified_batch": 3,
+      "self_recruit_flag": false
+    },
+    {
+      "id": 4,
+      "code": "S3",
+      "name": "统招高中3",
+      "type": "HIGH",
+      "unified_batch": 3,
+      "self_recruit_flag": false
+    },
+    {
+      "id": 5,
+      "code": "S4",
+      "name": "统招高中4",
+      "type": "HIGH",
+      "unified_batch": 3,
+      "self_recruit_flag": false
+    },
+    {
+      "id": 6,
+      "code": "S5",
+      "name": "统招高中5",
+      "type": "HIGH",
+      "unified_batch": 3,
+      "self_recruit_flag": false
+    },
+    {
+      "id": 7,
+      "code": "S6",
+      "name": "统招高中6",
+      "type": "HIGH",
+      "unified_batch": 3,
+      "self_recruit_flag": false
+    }
+  ],
+  "candidates": [
+    {
+      "id": 1,
+      "year": 2026,
+      "exam_no": "T130001",
+      "name": "考生甲",
+      "junior_id": 1,
+      "total_score": 720,
+      "tie_seq": 1
+    },
+    {
+      "id": 2,
+      "year": 2026,
+      "exam_no": "T130002",
+      "name": "考生乙",
+      "junior_id": 1,
+      "total_score": 690,
+      "tie_seq": 1
+    },
+    {
+      "id": 3,
+      "year": 2026,
+      "exam_no": "T130003",
+      "name": "考生丙",
+      "junior_id": 1,
+      "total_score": 800,
+      "tie_seq": 1
+    },
+    {
+      "id": 4,
+      "year": 2026,
+      "exam_no": "T130004",
+      "name": "考生丁",
+      "junior_id": 1,
+      "total_score": 790,
+      "tie_seq": 1
+    },
+    {
+      "id": 5,
+      "year": 2026,
+      "exam_no": "T130005",
+      "name": "考生戊",
+      "junior_id": 1,
+      "total_score": 780,
+      "tie_seq": 1
+    },
+    {
+      "id": 6,
+      "year": 2026,
+      "exam_no": "T130006",
+      "name": "考生己",
+      "junior_id": 1,
+      "total_score": 770,
+      "tie_seq": 1
+    },
+    {
+      "id": 7,
+      "year": 2026,
+      "exam_no": "T130007",
+      "name": "考生庚",
+      "junior_id": 1,
+      "total_score": 760,
+      "tie_seq": 1
+    }
+  ],
+  "plans": [
+    {
+      "id": 1,
+      "year": 2026,
+      "school_id": 2,
+      "batch": 3,
+      "category": "UNIFIED",
+      "initial_quota": 1,
+      "control_line": 492
+    },
+    {
+      "id": 2,
+      "year": 2026,
+      "school_id": 3,
+      "batch": 3,
+      "category": "UNIFIED",
+      "initial_quota": 1,
+      "control_line": 492
+    },
+    {
+      "id": 3,
+      "year": 2026,
+      "school_id": 4,
+      "batch": 3,
+      "category": "UNIFIED",
+      "initial_quota": 1,
+      "control_line": 492
+    },
+    {
+      "id": 4,
+      "year": 2026,
+      "school_id": 5,
+      "batch": 3,
+      "category": "UNIFIED",
+      "initial_quota": 1,
+      "control_line": 492
+    },
+    {
+      "id": 5,
+      "year": 2026,
+      "school_id": 6,
+      "batch": 3,
+      "category": "UNIFIED",
+      "initial_quota": 1,
+      "control_line": 492
+    },
+    {
+      "id": 6,
+      "year": 2026,
+      "school_id": 7,
+      "batch": 3,
+      "category": "UNIFIED",
+      "initial_quota": 1,
+      "control_line": 492
+    }
+  ],
+  "quota_allocations": [],
+  "qualifications": [],
+  "volunteers": [
+    {
+      "id": 1,
+      "year": 2026,
+      "candidate_id": 1,
+      "batch": 3,
+      "seq": 1,
+      "target_school_id": 2
+    },
+    {
+      "id": 2,
+      "year": 2026,
+      "candidate_id": 1,
+      "batch": 3,
+      "seq": 2,
+      "target_school_id": 3
+    },
+    {
+      "id": 3,
+      "year": 2026,
+      "candidate_id": 1,
+      "batch": 3,
+      "seq": 3,
+      "target_school_id": 4
+    },
+    {
+      "id": 4,
+      "year": 2026,
+      "candidate_id": 1,
+      "batch": 3,
+      "seq": 4,
+      "target_school_id": 5
+    },
+    {
+      "id": 5,
+      "year": 2026,
+      "candidate_id": 1,
+      "batch": 3,
+      "seq": 5,
+      "target_school_id": 6
+    },
+    {
+      "id": 6,
+      "year": 2026,
+      "candidate_id": 1,
+      "batch": 3,
+      "seq": 6,
+      "target_school_id": 7
+    },
+    {
+      "id": 7,
+      "year": 2026,
+      "candidate_id": 2,
+      "batch": 3,
+      "seq": 1,
+      "target_school_id": 7
+    },
+    {
+      "id": 8,
+      "year": 2026,
+      "candidate_id": 3,
+      "batch": 3,
+      "seq": 1,
+      "target_school_id": 2
+    },
+    {
+      "id": 9,
+      "year": 2026,
+      "candidate_id": 4,
+      "batch": 3,
+      "seq": 1,
+      "target_school_id": 3
+    },
+    {
+      "id": 10,
+      "year": 2026,
+      "candidate_id": 5,
+      "batch": 3,
+      "seq": 1,
+      "target_school_id": 4
+    },
+    {
+      "id": 11,
+      "year": 2026,
+      "candidate_id": 6,
+      "batch": 3,
+      "seq": 1,
+      "target_school_id": 5
+    },
+    {
+      "id": 12,
+      "year": 2026,
+      "candidate_id": 7,
+      "batch": 3,
+      "seq": 1,
+      "target_school_id": 6
+    }
+  ]
+}

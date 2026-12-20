@@ -1,7 +1,7 @@
-# 手工推演记录（docs/manual_dry_run.md）
+# 手工推演记录
 
 > **推演先于编码**：本文所有结果在引擎 Python 实现之前，按任务规则对 `small_dataset.json` 逐轮手工算出；
-> 期望值写入 `backend/tests/golden/T01~T12.json`（golden-frozen）后，才用 `pytest` 与引擎结果比对。
+> 期望值写入 `backend/tests/golden/T01~T14.json`（golden-frozen）后，才用 `pytest` 与引擎结果比对。
 > 若不一致，只能改引擎或证明推演有误，**严禁把程序输出反填为期望值**。
 
 ## 0. 规则参数与梯度带
@@ -81,22 +81,24 @@
 | 1 | plan4 H2 | 无（第1档无人第一志愿填 H2） | — | — |
 | 1 | plan6 H4 | 无 | — | — |
 
-**第 2 档 [672,712)：未录 林乙(7) 710、陈甲(8) 690(tie1)、吴浩(9) 690(tie2)、郑琪(10) 已录**
+**第 2 档 [672,712)：未录 林乙(7) 710、陈甲(8) 690(tie1)、吴浩(9) 690(tie2)；郑琪(10) 已录**
 
 | 志愿序 | 计划 | 候选 | 结果 |
 |---|---|---|---|
 | 1 | plan3 H1 (余0) | 林乙710 → 吴浩690 | 林乙 QUOTA_FULL；吴浩 QUOTA_FULL |
 | 1 | plan4 H2 (余1) | **陈甲 690** | **ADMIT**（plan4 余 0） |
-| 1 | plan6 H4 (余2) | 无 | — |
-| 2 | plan3 H1 | 无（seq2 指向 H1 的没有） | — |
 | 2 | plan4 H2 (余0) | 林乙710 | QUOTA_FULL |
-| 2 | plan6 H4 (余2) | **黄涛(11) 671** | **ADMIT → plan6, vol_seq=2**（余1） |
 
-**第 3 档 [632,672)：刘晴(12) 632**
+**第 3 档 [632,672)：未录 黄涛(11) 671、刘晴(12) 632（两人同属第 3 档）**
 
-| 志愿序 | 计划 | 结果 |
-|---|---|---|
-| 1 | plan6 H4 (余1) | **刘晴 ADMIT**（余 0） |
+| 志愿序 | 计划 | 候选 | 结果 |
+|---|---|---|---|
+| 1 | plan3 H1 (余0) | 黄涛 671（第1志愿 H1） | QUOTA_FULL |
+| 1 | plan6 H4 (余2) | **刘晴 632（第1志愿）** | **ADMIT → plan6, vol_seq=1**（余 1） |
+| 2 | plan6 H4 (余1) | **黄涛 671（第2志愿）** | **ADMIT → plan6, vol_seq=2**（余 0） |
+
+> 更正（Issue #4）：黄涛 671 属于第 3 档 `[632, 672)`（不是第 2 档）。同档内按志愿序：
+> H4 先录第 1 志愿的刘晴（632），再录第 2 志愿的黄涛（671）。
 
 **第 4 档 [592,632)：何俊(13) 592** → 志愿1 填 H4，plan6 余 0 → **QUOTA_FULL**。
 第 5~7 档无第 3 批志愿考生。
@@ -173,14 +175,14 @@ plan6：有效 2，录取 2（黄涛、刘晴），remain 0。**第三批无结�
 
 ---
 
-## 6. 其余必测场景的人工推演要点（T02–T12）
+## 6. 其余必测场景的人工推演要点（T02–T14）
 
 | 编号 | 场景 | 人工推演要点（期望） |
 |---|---|---|
 | T02 | 梯度边界 | bands = `[712,∞),[672,712),[632,672),[592,632),[552,592),[512,552),[492,512)`；王宇712→第1档，张敏711→第2档，郑琪672→2档，黄涛671→3档，刘晴632→3档，何俊592→4档，徐畅552→5档，马宁492→7档，赵阳491→无档(BELOW_L) |
 | T03 | 控制线边界 `>` | 仅 492 分的马宁受影响：`>=` 时录、`>` 时不录 → SKIP BELOW_CONTROL；录取 11→10 人，其余同 T01 |
 | T04 | 同分序号 | 把吴浩(9) 第3批第1志愿改 H2：陈甲 tie1 与吴浩 tie2 同为 690 争 H2 1 个名额 → 陈甲录（tie1 小者先），吴浩 QUOTA_FULL |
-| T05 | 第一批自招 | 给陈思(2) 补第1批第1志愿 H1：林晨 rank1、陈思 rank2 录满 plan1 的 2 个名额 → 无第1批结转；plan3 有效名额 1 → 高远录、周悦 QUOTA_FULL |
+| T05 | 第一批自招 | 给陈思(2) 补第1批第1志愿 H1：林晨 rank1、陈思 rank2 录满 plan1 的 2 个名额 → 无第1批结转；plan3 有效名额 1 → 高远录、周悦 QUOTA_FULL。另补：高远(3) 无 PASS 资格 → NO_QUALIFICATION；周悦(4) PASS rank3 但名额已满 → RANK_INSUFFICIENT（其资格由原赵阳的 rank3 移到周悦） |
 | T06 | 名额隔离 | 删除 q1(H1-J1)：plan2 已分配 1 < 初始 2 → `INIT_ADJUST plan2→plan3 amount1`；王宇(5,J1) 第2批第1志愿 H1 无池 → 第一条日志 `NOT_IN_POOL`；plan3 有效 3 → 陈思、高远、周悦录，王宇转第3批仍 QUOTA_FULL； |
 | T07 | 第一批结转 | 只跑第1批：录取仅林晨；transfers 仅 `BATCH1_ROLLOVER plan1→plan3 1`；plan3 `initial=1, in=1, effective=2, remain=2` |
 | T08 | 第二批结转 | 跑完 1→2 批：transfers 为 BATCH1_ROLLOVER + BATCH2_ROLLOVER（q4→plan6）；plan6 `effective=2, in=1, remain=2` |
@@ -188,10 +190,12 @@ plan6：有效 2，录取 2（黄涛、刘晴），remain 0。**第三批无结�
 | T10 | 志愿序 | 同梯度：乙730、甲720 同填 HX(招1)第1志愿 → 乙先录(HX)；甲第1志愿 QUOTA_FULL 后在第2志愿 HY 录（vol_seq=2） |
 | T11 | 异常拦截 | 10 条脏数据用例，期望错误码：`DUPLICATE_EXAM_NO / INVALID_SCORE / DUPLICATE_TIE_SEQ / DUPLICATE_VOLUNTEER / VOLUNTEER_GAP / QUOTA_OVERFLOW / INVALID_PLAN / DUPLICATE_RANK / BELOW_MIN / INVALID_G1` |
 | T12 | 可重复 | 同快照同参数两次 FULL：admissions、transfers、plan_states、logs 完全一致；逐批 1→4 续跑 == FULL |
+| T13 | 跨梯度多志愿优先 | 6 所统招高中各 1 个名额；甲 720（第1档）填 6 个志愿，前 5 所被 760~800 的考生第1志愿占满；甲第6志愿 S6 在**第1档**先于乙 690（第2档）的第1志愿 S6 被检索 → 甲录 S6（vol_seq=6），乙 QUOTA_FULL |
+| T14 | 统计口径 | H1 最低录取分 711（张敏，第2批）≠ 末位考生 718（高远，第3批，志愿号 1，同分序号 1）；QUOTA_ALLOC q4 无人录取 → 最低录取分「无」、末位考生 null |
 
 ## 7. 与实现核对
 
-- 实现：`backend/app/engine/`（Python，移植自 `frontend/src/api/mock.js` 现行规则）。
-- 核对命令：`python -m pytest backend/tests -q`。
-- 结果：**51 项测试全部通过**（33 项黄金用例 + 18 项不变量/边界/AB）。
+- 实现：`backend/app/engine/`（Python；成员 1 复核接管，规则说明见 `docs/rules.md`）。
+- 核对命令：`python -X utf8 -m pytest backend/tests -q`。
+- 结果：**111 项测试全部通过**（含 T01–T14 黄金用例、五条不变量、滑档 A/B、计划切分、参数/续跑守卫与 API 集成；成员 3 交付时核对的 60 项核心用例仍全部通过）。
 - 推演期间引擎与手算曾无一不一致；T11 第一轮 0 命中系测试代码未调用 `reject_issues`，修正调用后 10/10 命中。

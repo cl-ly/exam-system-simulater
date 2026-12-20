@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""T01–T12 黄金用例回归测试（对应 docs/manual_dry_run.md 的人工推演）。
+"""T01–T14 黄金用例回归测试（对应 docs/manual_dry_run.md 的人工推演）。
 
-黄金用例来自 backend/tests/golden/T01..T12.json（golden-frozen 标签）；
+黄金用例来自 backend/tests/golden/T01..T14.json（golden-frozen 标签）；
 任何失败都不允许改期望值，只能改引擎实现或证明推演有误。
 """
 import copy
@@ -12,10 +12,11 @@ import pytest
 
 from backend.app.engine import run_batches, run_full, validate_data, reject_issues, ValidationError
 from backend.app.engine.results import candidate_reasons_map
+from backend.app.engine.stats import plan_statistics, school_statistics
 
 GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'golden')
 
-SIDS = ['T01', 'T02', 'T03', 'T04', 'T05', 'T06', 'T07', 'T08', 'T09', 'T10', 'T11', 'T12']
+SIDS = ['T01', 'T02', 'T03', 'T04', 'T05', 'T06', 'T07', 'T08', 'T09', 'T10', 'T11', 'T12', 'T13', 'T14']
 
 
 def load_json(fn):
@@ -127,6 +128,21 @@ def assert_expected(scenario, ds, result):
                   if p['plan_scope'] == 'PLAN' and p['ref_plan_id'] == pid)
         for k, v in pc.items():
             assert ps[k] == v, '%s plan %s.%s: %r != %r' % (scenario['id'], pid, k, ps[k], v)
+
+    if 'stats_checks' in exp:
+        plan_rows = {(r['plan_scope'], r['ref_plan_id']): r for r in plan_statistics(result)}
+        school_rows = {r['school_id']: r for r in school_statistics(result)}
+        for chk in exp['stats_checks']:
+            chk = dict(chk)
+            scope = chk.pop('scope')
+            if scope == 'plan':
+                row = plan_rows[(chk.pop('plan_scope'), chk.pop('ref_plan_id'))]
+            elif scope == 'school':
+                row = school_rows[chk.pop('school_id')]
+            else:
+                raise ValueError(scope)
+            for k, v in chk.items():
+                assert row.get(k) == v, '%s stats %s.%s: %r != %r' % (scenario['id'], scope, k, row.get(k), v)
 
 
 @pytest.mark.parametrize('sid', [s for s in SIDS if s not in ('T11', 'T12')])

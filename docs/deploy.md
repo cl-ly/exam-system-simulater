@@ -20,7 +20,7 @@ Linux / macOS：
 bash scripts/start.sh
 ```
 
-脚本会自动清除 `PYTHONHOME` 与 `PYTHONPATH` 干扰变量；若 `backend/app/main.py` 就绪则启动后端（`http://localhost:8000`），随后启动前端（`http://localhost:5173`）。后端尚未合并前，可在前端顶栏开启 Mock 模式完整演示 4 个核心页面。
+脚本会清除 `PYTHONHOME` 与 `PYTHONPATH` 干扰变量，检测到 `backend/app/main.py` 时启动后端（`http://localhost:8000`），随后启动前端（`http://localhost:5173`）。打开首页，点击右上角的设置图标可选择“本地演示”或“后端服务”。本地演示使用虚构数据，刷新后恢复初始样例。操作步骤见[演示脚本](demo_script.md)。
 
 ## 方式二：Docker Compose 一键部署
 

@@ -1,6 +1,6 @@
-# 小数据集设计（成员 3 · 任务 1）
+# 小数据集设计
 
-> 数据文件：`backend/tests/golden/small_dataset.json`（机器可读）、`data/demo/small16.json`（同内容）
+> 数据文件：`backend/tests/golden/small_dataset.json`（唯一来源，机器可读）
 > 设计目标：2 初中、4 高中、16 考生；覆盖梯度边界、控制线边界、同分与空志愿。
 
 ## 1. 学校（2 初中 + 4 高中）

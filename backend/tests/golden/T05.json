@@ -1,5 +1,5 @@
 {
-  "title": "第一批自招：给陈思(722)补第1批志愿后，与林晨(730)按考核排名 1、2 录满 2 个名额",
+  "title": "第一批自招：林晨(730)、陈思(722) 按考核排名 1、2 录满 2 个名额；补 NO_QUALIFICATION（高远无资格）与 RANK_INSUFFICIENT（周悦排名第 3 超额）分支",
   "level": "L1",
   "module": "第一批自招",
   "rule_params": null,
@@ -17,6 +17,37 @@
         "seq": 1,
         "target_school_id": 3
       }
+    },
+    {
+      "op": "add",
+      "collection": "volunteers",
+      "value": {
+        "id": 22,
+        "year": 2026,
+        "candidate_id": 3,
+        "batch": 1,
+        "seq": 1,
+        "target_school_id": 3
+      }
+    },
+    {
+      "op": "add",
+      "collection": "volunteers",
+      "value": {
+        "id": 23,
+        "year": 2026,
+        "candidate_id": 4,
+        "batch": 1,
+        "seq": 1,
+        "target_school_id": 3
+      }
+    },
+    {
+      "op": "set",
+      "collection": "qualifications",
+      "id": 3,
+      "field": "candidate_id",
+      "value": 4
     }
   ],
   "expected": {
@@ -158,6 +189,18 @@
         "batch": 3,
         "action": "SKIP",
         "reason_code": "ALREADY_ADMITTED"
+      },
+      {
+        "candidate_id": 3,
+        "batch": 1,
+        "action": "SKIP",
+        "reason_code": "NO_QUALIFICATION"
+      },
+      {
+        "candidate_id": 4,
+        "batch": 1,
+        "action": "SKIP",
+        "reason_code": "RANK_INSUFFICIENT"
       }
     ]
   },

@@ -7,7 +7,7 @@ import os
 import pytest
 
 from backend.app.engine import (run_batches, run_full, build_gradient_bands,
-                                 calc_auto_g1, band_of)
+                                 calc_auto_g1, band_of, ValidationError)
 from backend.app.engine.results import candidate_reasons_map
 
 GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'golden')
@@ -163,43 +163,189 @@ def test_invariants_hold_under_rule_variants(rules):
         assert r['invariants'][k] is True, (rules, k)
 
 
-def _big_dataset(n=400, quota=37):
+def _plan_split_dataset(total=400):
+    """任务书第 1 页口径：某第三批高中总计划 400 人 → 自招 40 / 名额分配 200 / 统招 160。"""
+    self_q = total * 10 // 100      # 40
+    quota_q = total * 50 // 100     # 200
+    uni_q = total - self_q - quota_q  # 160
     schools = [
         {'id': 1, 'code': 'J1', 'name': '初中1', 'type': 'JUNIOR', 'unified_batch': None, 'self_recruit_flag': False},
-        {'id': 2, 'code': 'H1', 'name': '高中1', 'type': 'HIGH', 'unified_batch': 3, 'self_recruit_flag': False},
+        {'id': 2, 'code': 'H1', 'name': '第三批高中', 'type': 'HIGH', 'unified_batch': 3, 'self_recruit_flag': True},
     ]
-    candidates = []
+    n = total
+    candidates = [{'id': i, 'year': 2026, 'exam_no': '2026%04d' % i, 'name': '考生%d' % i,
+                   'junior_id': 1, 'total_score': 700, 'tie_seq': i} for i in range(1, n + 1)]
+    plans = [
+        {'id': 1, 'year': 2026, 'school_id': 2, 'batch': 1, 'category': 'SELF',
+         'initial_quota': self_q, 'control_line': 492},
+        {'id': 2, 'year': 2026, 'school_id': 2, 'batch': 2, 'category': 'QUOTA_POOL',
+         'initial_quota': quota_q, 'control_line': 492},
+        {'id': 3, 'year': 2026, 'school_id': 2, 'batch': 3, 'category': 'UNIFIED',
+         'initial_quota': uni_q, 'control_line': 492},
+    ]
+    quota_allocations = [{'id': 1, 'year': 2026, 'plan_id': 2, 'school_id': 2,
+                          'junior_id': 1, 'initial_quota': quota_q}]
+    qualifications = [{'id': i, 'year': 2026, 'candidate_id': i, 'school_id': 2,
+                       'status': 'PASS', 'rank': i} for i in range(1, n + 1)]
+    volunteers = []
+    vid = 0
     for i in range(1, n + 1):
-        candidates.append({
-            'id': i, 'year': 2026, 'exam_no': '2026%04d' % i, 'name': '考生%d' % i,
-            'junior_id': 1, 'total_score': 700 - (i - 1) // 4, 'tie_seq': (i - 1) % 4 + 1,
-        })
-    plans = [{'id': 1, 'year': 2026, 'school_id': 2, 'batch': 3, 'category': 'UNIFIED',
-              'initial_quota': quota, 'control_line': 492}]
-    volunteers = [{'id': i, 'year': 2026, 'candidate_id': i, 'batch': 3, 'seq': 1,
-                   'target_school_id': 2} for i in range(1, n + 1)]
+        for b in (1, 2, 3):
+            vid += 1
+            volunteers.append({'id': vid, 'year': 2026, 'candidate_id': i, 'batch': b,
+                               'seq': 1, 'target_school_id': 2})
     return {'schools': schools, 'candidates': candidates, 'plans': plans,
-            'quota_allocations': [], 'qualifications': [], 'volunteers': volunteers}
+            'quota_allocations': quota_allocations, 'qualifications': qualifications,
+            'volunteers': volunteers}
 
 
 def test_400_candidates_plan_split():
-    """400 名考生抢 37 个名额：按 梯度→志愿→总分↓同分序号↑ 取前 37，边界不多录也不少录。"""
-    n, quota = 400, 37
-    ds = _big_dataset(n, quota)
+    """任务书第 1 页：第三批高中总计划 400 人 → 自招 40 / 名额分配 200 / 统招 160 的比例切分。
+
+    10% / 50% / 40%：400 * 10% = 40（第1批 SELF），400 * 50% = 200（第2批名额分配池），
+    400 * 40% = 160（第3批统招）。400 名考生按三轮依次录满 40 + 200 + 160 = 400。
+    """
+    total = 400
+    self_q, quota_q, uni_q = total * 10 // 100, total * 50 // 100, total * 40 // 100
+    assert (self_q, quota_q, uni_q) == (40, 200, 160)
+
+    ds = _plan_split_dataset(total)
     r = run_full(ds)
     assert all(r['invariants'].values())
 
-    adm = r['admissions']
-    assert len(adm) == quota == 37
-    # 按 (总分降序, 同分序号升序) 的前 37 名：i=1..37（700 分 4 人…691 分第 1 人）
-    assert {a['candidate_id'] for a in adm} == set(range(1, 38))
-    assert adm[-1]['candidate_id'] == 37 and adm[-1]['score'] == 691
-    assert adm[-1]['tie_seq'] == 1
+    states = r['plan_states']
+    p1 = next(p for p in states if p['plan_scope'] == 'PLAN' and p['ref_plan_id'] == 1)
+    p3 = next(p for p in states if p['plan_scope'] == 'PLAN' and p['ref_plan_id'] == 3)
+    alloc = next(p for p in states if p['plan_scope'] == 'QUOTA_ALLOC')
 
-    ps = r['plan_states'][0]
-    assert ps['admitted'] == quota and ps['remain'] == 0 and ps['effective'] == quota
+    # 1) 计划切分：400 → 40 / 200 / 160，合计 400
+    assert (p1['batch'], p1['initial']) == (1, self_q) == (1, 40)
+    assert (alloc['batch'], alloc['initial'], alloc['junior_id']) == (2, quota_q, 1) == (2, 200, 1)
+    assert (p3['batch'], p3['initial']) == (3, uni_q) == (3, 160)
+    assert p1['initial'] + alloc['initial'] + p3['initial'] == total == 400
+
+    # 2) 三轮按比例切分录满：40 / 200 / 160
+    by_batch = {1: 0, 2: 0, 3: 0}
+    for a in r['admissions']:
+        by_batch[a['batch']] += 1
+    assert by_batch == {1: 40, 2: 200, 3: 160}
+    assert len(r['admissions']) == total == len(ds['candidates'])
+
+    # 3) 各池名额用尽、无人剩余
+    assert (p1['admitted'], p1['remain']) == (self_q, 0)
+    assert (alloc['admitted'], alloc['remain']) == (quota_q, 0)
+    assert (p3['admitted'], p3['remain']) == (uni_q, 0)
+
+    # 4) 第一批录 rank 1~40，第二批录 41~240（tie_seq 升序），第三批录 241~400
+    assert {a['candidate_id'] for a in r['admissions'] if a['batch'] == 1} == set(range(1, 41))
+    assert {a['candidate_id'] for a in r['admissions'] if a['batch'] == 2} == set(range(41, 241))
+    assert {a['candidate_id'] for a in r['admissions'] if a['batch'] == 3} == set(range(241, 401))
 
     reasons = candidate_reasons_map(r, ds)
-    assert reasons[38] == 'QUOTA_FULL'
-    assert all(reasons[i] == 'QUOTA_FULL' for i in range(38, n + 1))
-    assert all(reasons[i] is None for i in range(1, 38))
+    assert all(v is None for v in reasons.values())
+
+
+def test_resume_rejects_rule_change():
+    """续跑时修改规则参数应抛 ValidationError（RULES_CHANGED），不得静默沿用父参数。"""
+    ds = load_small()
+    r1 = run_batches(ds, None, target_batch=1)
+    with pytest.raises(ValidationError) as ei:
+        run_batches(ds, {'line_g1': 700}, target_batch=2, prev_state=r1)
+    assert 'RULES_CHANGED' in {i['code'] for i in ei.value.issues}
+
+    # 传入与父运行完全一致的规则（resolved 后相同）允许续跑
+    r1b = run_batches(ds, {'line_g1': 700}, target_batch=1)
+    r2b = run_batches(ds, {'line_g1': 700}, target_batch=2, prev_state=r1b)
+    assert r2b['completed_batch'] == 2
+    assert r2b['rule_params']['line_g1'] == 700
+
+    # 不传 raw 参数 → 沿用父参数，允许
+    r2c = run_batches(ds, None, target_batch=2, prev_state=r1)
+    assert r2c['completed_batch'] == 2
+
+
+def test_batch_transition_guard():
+    """拦截越界、跳批、回退批次及对已完成运行的续跑。"""
+    ds = load_small()
+
+    def code_of(fn):
+        with pytest.raises(ValidationError) as ei:
+            fn()
+        return {i['code'] for i in ei.value.issues}
+
+    # 越界
+    for bad in (0, 5, -1, None):
+        assert 'INVALID_BATCH' in code_of(lambda bad=bad: run_batches(ds, None, target_batch=bad))
+    # 首次运行跳批（只允许 1 或 FULL=4）
+    for bad in (2, 3):
+        assert 'INVALID_BATCH' in code_of(lambda bad=bad: run_batches(ds, None, target_batch=bad))
+
+    r1 = run_batches(ds, None, target_batch=1)
+    # 回退 / 跳批
+    for bad in (1, 3, 4):
+        assert 'INVALID_BATCH' in code_of(
+            lambda bad=bad: run_batches(ds, None, target_batch=bad, prev_state=r1))
+    # 正常下一批可跑
+    r2 = run_batches(ds, None, target_batch=2, prev_state=r1)
+    assert r2['completed_batch'] == 2
+    # 顺序跑完 3、4
+    r3 = run_batches(ds, None, target_batch=3, prev_state=r2)
+    r4 = run_batches(ds, None, target_batch=4, prev_state=r3)
+    assert r4['completed_batch'] == 4
+    # 已完成运行的续跑
+    assert 'INVALID_BATCH' in code_of(lambda: run_batches(ds, None, target_batch=4, prev_state=r4))
+
+
+def test_statistics_wu_and_last_admitted():
+    """统计口径：无人录取返回「无」；最低录取分 ≠ 末位考生总分（T01 的 H1：711 vs 718）。"""
+    from backend.app.engine.stats import plan_statistics, school_statistics
+    ds = load_small()
+    r = run_full(ds)
+    schools = {x['school_id']: x for x in school_statistics(r)}
+    h1 = schools[3]
+    assert h1['lowest_admitted_score'] == 711
+    assert h1['last_admitted'] == {'candidate_id': 3, 'total_score': 718, 'vol_seq': 1, 'tie_seq': 1}
+    assert h1['lowest_admitted_score'] != h1['last_admitted']['total_score']
+
+    plans = {(x['plan_scope'], x['ref_plan_id']): x for x in plan_statistics(r)}
+    q4 = plans[('QUOTA_ALLOC', 4)]
+    assert q4['admitted'] == 0
+    assert q4['lowest_admitted_score'] == '无'
+    assert q4['last_admitted'] is None
+
+
+def test_validation_issue_reports_record_index_and_id():
+    """validation.py：issue 带具体记录位置（row/entity/id），不再是固定的 row:0。"""
+    from backend.app.engine import validate_data
+    ds = load_small()
+    ds['candidates'][0]['total_score'] = 850
+    rep = validate_data(ds)
+    it = next(i for i in rep['issues'] if i['code'] == 'INVALID_SCORE')
+    assert (it['row'], it['entity'], it['id']) == (1, 'candidates', 1)
+
+    ds = load_small()
+    ds['volunteers'].append({'id': 99, 'year': 2026, 'candidate_id': 4, 'batch': 3,
+                             'seq': 3, 'target_school_id': 4})
+    rep = validate_data(ds)
+    it = next(i for i in rep['issues'] if i['code'] == 'VOLUNTEER_GAP')
+    assert (it['row'], it['entity'], it['id']) == (len(ds['volunteers']), 'volunteers', 99)
+
+
+def test_rollover_duplicate_guard():
+    """rollover.py 显式防重：源计划 transferred_out 非 0 时再次结转必须报错。"""
+    from backend.app.engine.runner import Sim
+    from backend.app.engine.rollover import _assert_transfer_allowed, TransferError
+    ds = load_small()
+    r1 = run_batches(ds, None, target_batch=1)
+    assert [t['reason'] for t in r1['transfers']] == ['BATCH1_ROLLOVER']
+    sim = Sim(ds, r1['rule_params'], r1)
+    p1 = next(p for p in sim.plan_states if p['plan_scope'] == 'PLAN' and p['ref_plan_id'] == 1)
+    assert p1['transferred_out'] == 1
+    with pytest.raises(TransferError):
+        _assert_transfer_allowed(sim, p1, 1, 'BATCH1_ROLLOVER')
+    keys = [(t['reason'], t['source_plan_scope'], t['source_plan_id']) for t in r1['transfers']]
+    assert len(keys) == len(set(keys))
+
+    rfull = run_full(ds)
+    keys = [(t['reason'], t['source_plan_scope'], t['source_plan_id']) for t in rfull['transfers']]
+    assert len(keys) == len(set(keys)) == 2
