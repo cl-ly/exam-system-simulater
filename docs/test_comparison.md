@@ -14,7 +14,7 @@
 | 失败 | 0 |
 | 运行命令 | `python -X utf8 -m pytest backend/tests -q` |
 | 运行结果 | `111 passed` |
-| 前端 | `frontend/tests/admission.test.js` 12 项 |
+| 前端 | 21 项（adapter.test.js 7 + admission.test.js 13 + workspace.test.js 1） |
 
 ## 2. 14 个黄金场景：预期 vs 实际
 
