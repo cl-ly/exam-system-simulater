@@ -17,8 +17,8 @@
 |---|---|
 | GitHub 仅提交源码、迁移脚本、测试、演示数据与正式文档 | ✅ 仅提交 `backend/app/engine/*.py`、`backend/tests/*`、`backend/requirements-dev.txt`、`docs/*.md` |
 | 不提交个人草稿、本任务文件、临时库或密钥 | ✅ |
-| 分支：`main ← dev ← feat/<成员>-<模块>` | PR #3、#5、#7、#9 已合并 `dev`；成员 1 从最新 `dev` 建 `feat/member1-engine` → PR 到 `dev` |
-| 改动 `engine/` 或 `tests/golden/` 须成员 1 与成员 3 交叉确认 | ✅ 成员 1 已复核接管 `engine/`、补齐 `docs/rules.md`；2026-12-18 补正已双方签认；2026-12-19 T14 PLAN#6 增补断言待成员 3 复核，复核并合入后补打 `golden-frozen` 标签 |
+| 分支：`main ← dev ← feat/<成员>-<模块>` | PR #3、#5、#7、#9 已合并 `dev`；PR #10（更新录取模拟演示、后端初始化和测试说明）、#11（feat(member1): 规则引擎接管、计划切分与规则说明）、#13（对齐后端契约，更新前端界面、启动脚本与截图）已合入 `dev`；成员 1 从最新 `dev` 建 `feat/member1-engine` → PR 到 `dev` |
+| 改动 `engine/` 或 `tests/golden/` 须成员 1 与成员 3 交叉确认 | ✅ 成员 1 已复核接管 `engine/`、补齐 `docs/rules.md`；2026-12-18 补正已双方签认；2026-12-19 T14 PLAN#6 增补断言已由成员 3 复核确认（2026-12-20），合入 dev 后补打 `golden-frozen` 标签 |
 | 公开仓库脱敏 | ✅ `personal_work.md` 不写真实姓名与学号（真实信息只留线下提交包） |
 | 命名、注释、文档、Commit 简短精准 | ✅ 模块按 bands / batch1 / batch234 / rollover / invariants / runner / validation / results / stats 命名 |
 | 规则隔离：录取逻辑仅在 `backend/app/engine/`，api/、services/ 不写投档判断 | ✅ 本次未改 api/services |
@@ -36,7 +36,7 @@
 
 | 项 | 责任方 | 备注 |
 |---|---|---|
-| 复核接管 engine 并补齐 `docs/rules.md` | 成员 1 | ✅ 已完成；`golden_crosscheck.md` 待成员 3 复核 T14 增补断言，复核并合入后补打 `golden-frozen` 标签 |
+| 复核接管 engine 并补齐 `docs/rules.md` | 成员 1 | ✅ 已完成；`golden_crosscheck.md` 已由成员 3 复核确认（2026-12-20），合入 dev 后补打 `golden-frozen` 标签 |
 | `models/`、`api/`、`services/` 实现 | 成员 2 | ⚠️ 已有实现（PR #7、#9），但仍有待修后端问题（Issue #14 §3）、`data_io/` 未接入 → 暂不标为已完成 |
 | `data_io/` 导入、导出、压测与全异常脏数据样例 | 成员 4 | T11 现用 10 条自建脏数据；待接入 |
 | 界面截图 | 统稿 | 已补 8 张 `docs/screenshots/*.png`（home、data、run_params、run_snapshot、results、results_trace、compare、cases） |
