@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """成员 1：招生计划切分（任务书第二章、Issue #6 P0）。"""
 import pytest
 

@@ -849,8 +849,8 @@ async function handleExport(format) {
     a.download = `admission_run_${selectedRunId.value}.${actualExt}`
     a.click()
     URL.revokeObjectURL(url)
-  } catch {
-    ElMessage.error('导出失败，请重试。')
+  } catch (err) {
+    if (!err?.response) ElMessage.error('导出失败，请重试。')
   }
 }
 

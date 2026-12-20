@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """成员 1：参数校验与续跑快照一致性（Issue #6 P1）。"""
 import copy
 import json

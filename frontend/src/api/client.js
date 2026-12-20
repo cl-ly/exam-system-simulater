@@ -18,14 +18,20 @@ import {
 
 const http = axios.create({
   baseURL: import.meta.env.VITE_API_BASE || '/api',
-  timeout: 15000
+  timeout: 60000
 })
 
 http.interceptors.response.use(
   (res) => res,
   (err) => {
+    const status = err.response?.status
+    const url = err.config?.url || ''
     const data = err.response?.data
     if (data?.errors && Array.isArray(data.errors)) {
+      return Promise.reject(err)
+    }
+    if (status === 404 && (url.startsWith('/data/') || url.startsWith('/export/'))) {
+      ElMessage.warning('后端 data_io 接口暂未部署，可在右上角设置切换“本地演示”体验该功能')
       return Promise.reject(err)
     }
     const msg = data?.detail || data?.message || err.message || '请求失败'
@@ -93,15 +99,15 @@ export const api = {
   downloadTemplate: (entity, format = 'xlsx') =>
     request({ method: 'GET', url: `/data/template/${entity}`, params: { format }, responseType: 'blob' }),
   importData: (formData) =>
-    request({ method: 'POST', url: '/data/import', data: formData, headers: { 'Content-Type': 'multipart/form-data' } }),
-  generateData: (payload) => request({ method: 'POST', url: '/data/generate', data: payload }),
+    request({ method: 'POST', url: '/data/import', data: formData, timeout: 180000, headers: { 'Content-Type': 'multipart/form-data' } }),
+  generateData: (payload) => request({ method: 'POST', url: '/data/generate', data: payload, timeout: 180000 }),
 
   validateRun: async (payload) => {
     const data = await request({ method: 'POST', url: '/runs/validate', data: payload })
     return isMockEnabled() ? data : normalizeValidateReport(data)
   },
   createRun: async (payload) => {
-    const data = await request({ method: 'POST', url: '/runs', data: payload })
+    const data = await request({ method: 'POST', url: '/runs', data: payload, timeout: 180000 })
     return isMockEnabled() ? data : normalizeRun(data)
   },
   listRuns: async (params) => {
@@ -142,10 +148,10 @@ export const api = {
     return isMockEnabled() ? data : normalizeCandidateTrace(data)
   },
   exportResults: (runId, format = 'xlsx') =>
-    request({ method: 'GET', url: `/export/${runId}`, params: { format }, responseType: 'blob' }),
+    request({ method: 'GET', url: `/export/${runId}`, params: { format }, responseType: 'blob', timeout: 180000 }),
 
   compareCase: async (payload) => {
-    const data = await request({ method: 'POST', url: '/cases/compare', data: payload })
+    const data = await request({ method: 'POST', url: '/cases/compare', data: payload, timeout: 180000 })
     return isMockEnabled() ? data : normalizeCompareResult(data)
   }
 }

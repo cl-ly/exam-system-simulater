@@ -86,12 +86,12 @@
 | R41 | 五条系统不变量 | ①唯一录取 ②不超有效名额 ③录取均对应有效志愿/资格/分数 ④名额守恒 ⑤汇总与明细一致；任一条失败即标记运行失败 | `invariants.check_invariants`；`test_five_invariants_on_baseline` |
 | R42 | 原因码字典 | `BELOW_L`、`BELOW_CONTROL`、`NO_QUALIFICATION`、`RANK_INSUFFICIENT`、`NOT_IN_POOL`、`QUOTA_FULL`、`ALREADY_ADMITTED`、`NO_VOLUNTEER`、`PENDING` 等；查询与统计共用 | `batch1.py`、`batch234.py`、`results.py`；T01/T09 |
 | R43 | 全量日志 | 每次 ADMIT/SKIP 记录序号、批次、梯度档、志愿序、学校、初中、考生、原因码、操作前后余额 | `Sim.log`、`runner.py`；T01/T12 |
-| R44 | 最低录取分 | 该计划已录取考生总分的最小值；无人录取返回字符串「无」，不得用 0 代替 | `stats._scope_stats`；T01/T14 |
-| R45 | 末位考生 | 按实际录取顺序（`admit_order` 最大）最后录取的考生，报告总分、志愿序号、同分序号；与最低录取分分别计算 | `stats.py`；T01/T14（H1 711 vs 718；PLAN#6 632 vs 671） |
-| R46 | 统计范围 | 学校总体统计与分批、分类计划统计分开；计划维度按 `(plan_scope, ref_plan_id)` 区分统招计划与名额分配子计划 | `stats.py`；T14 |
+| R44 | 最低录取分 | `min_score` 为该计划已录取考生总分的最小值，`min_score_tie_rank` 为最低分考生中最大的同分序号；无人录取返回 `null`（展示层显示「无」），不得用 0 代替 | `stats._scope_stats`；T01/T14 |
+| R45 | 末位考生 | `last_admitted` 取 `admit_order` 最大的录取记录，输出 `candidate_id`、`total_score`、`vol_order`、`tie_rank`、`admit_order`、`plan_admit_order`；与最低录取分分别计算 | `stats.py`；T01/T14（H1 711 vs 718；PLAN#6 632 vs 671） |
+| R46 | 统计范围 | 学校总体统计与分批、分类计划统计分开；计划维度按 `(plan_scope, ref_plan_id)` 区分统招计划与名额分配子计划；字段名与 API 统计接口对齐（`admitted_count` / `min_score` / `last_admitted`） | `stats.py`；T14 |
 | R47 | 可重复运行 | 同一快照、同一参数两次 FULL 的录取、结转、计划状态、日志完全一致；逐批 1→4 与 FULL 的录取、结转、计划状态、日志完全一致（`BELOW_L` 统一在第一批结束后补记，避免记录时机差） | `test_repeatable_runs`、`test_below_l_log_order_matches_full_and_batches`、T12 |
 | R48 | 快照一致性 | 引擎独立计算业务数据规范化摘要（忽略输入自带的 `data_version` 字段）；续跑时与父状态不一致抛 `DATA_VERSION_MISMATCH`，不能通过保留旧版本号绕过 | `runner.compute_data_version`；`test_engine_guards.py` |
-| R49 | 性能实现 | 先按「梯度档、志愿序、计划池」分桶并排序，再按三重循环顺序处理；不改变投档顺序与日志语义 | `batch234.py` 索引实现；16 人与 2000 人新旧实现输出逐字节一致（成员 1 本地核对） |
+| R49 | 性能实现 | 先按「梯度档、志愿序、计划池」分桶并排序，再按三重循环顺序处理；不改变投档顺序与日志语义。2000 人基准可复查：`python backend/scripts/bench_engine.py --candidates 2000 --juniors 50 --highs 20 --seed 2026` → `admitted=1707 invariants=True`（本机 `run≈0.12s`，计时随机器变化） | `batch234.py` 索引实现、`backend/scripts/bench_engine.py`；16 人与 2000 人新旧实现输出逐字节一致 |
 
 ## 3. 关键伪代码
 
@@ -127,7 +127,7 @@ function run_batches(snapshot, raw_params, target_batch, prev_state):
         if batch == 1: run_batch1(sim)
         else: run_batch234(sim, batch)
         sim.completed_batch = batch
-    append global BELOW_L logs once
+        if batch == 1: append global BELOW_L logs once
     return {completed_batch, data_version, rule_params, bands,
             plan_states, admissions, logs, transfers, invariants}
 ```
@@ -135,6 +135,9 @@ function run_batches(snapshot, raw_params, target_batch, prev_state):
 ### 3.3 第一批自主招生
 
 ```text
+function meets_control(score, line, op):
+    return score > line if op == '>' else score >= line
+
 function run_batch1(sim):
     for plan in sim.plan_states where plan.batch == 1:
         eligible = []
@@ -143,7 +146,7 @@ function run_batch1(sim):
             if c.score < L:               log SKIP BELOW_L; continue
             if qualification(c, plan.school).status != PASS:
                                           log SKIP NO_QUALIFICATION; continue
-            if c.score < plan.control_line:
+            if not meets_control(c.score, plan.control_line, control_line_op):
                                           log SKIP BELOW_CONTROL; continue
             eligible.append((c, qualification.rank))
         sort eligible by rank ascending
@@ -162,7 +165,7 @@ function run_batch234(sim, batch):
             for plan in plans of this batch:            # ③ 计划池维度
                 pool = applicants of plan at vol, not yet admitted,
                        score in band,
-                       score >= plan.control_line,
+                       meets_control(score, plan.control_line, control_line_op),
                        batch != 2 or candidate.junior == plan.junior
                 sort pool by (-score, tie_seq)           # ④ 分数、同分序号
                 for c in pool:
@@ -179,7 +182,7 @@ function run_batch234(sim, batch):
 
 ```text
 function _transfer(sim, source, target, amount, reason):
-    require amount == source.remain and source.transferred_out == 0
+    require amount > 0 and amount == source.remain and source.transferred_out == 0
     require (reason, source.scope, source.id) not in transfer_keys
     source.transferred_out += amount; source.remain = 0
     target.transferred_in += amount
@@ -267,4 +270,4 @@ python -X utf8 -m pytest backend/tests -q
 - T06/T07/T08：名额隔离、`INIT_ADJUST`、第一/二批结转与防重；
 - T11：脏数据异常拦截；
 - T12：同快照重复运行及逐批 1→4 与 FULL 一致；
-- T14：最低录取分与末位考生分开统计（H1 711 vs 718；PLAN#6 632 vs 671），无人录取返回「无」。
+- T14：最低录取分与末位考生分开统计（H1 711 vs 718；PLAN#6 632 vs 671），无人录取返回 `null`（展示层显示「无」）。

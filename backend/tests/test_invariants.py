@@ -297,20 +297,26 @@ def test_batch_transition_guard():
 
 
 def test_statistics_wu_and_last_admitted():
-    """统计口径：无人录取返回「无」；最低录取分 ≠ 末位考生总分（T01 的 H1：711 vs 718）。"""
+    """统计口径：无人录取返回 null；最低录取分 ≠ 末位考生总分（T01 的 H1：711 vs 718）。"""
     from backend.app.engine.stats import plan_statistics, school_statistics
     ds = load_small()
     r = run_full(ds)
     schools = {x['school_id']: x for x in school_statistics(r)}
     h1 = schools[3]
-    assert h1['lowest_admitted_score'] == 711
-    assert h1['last_admitted'] == {'candidate_id': 3, 'total_score': 718, 'vol_seq': 1, 'tie_seq': 1}
-    assert h1['lowest_admitted_score'] != h1['last_admitted']['total_score']
+    assert h1['min_score'] == 711
+    assert h1['min_score_tie_rank'] == 1
+    assert h1['admitted_count'] == 5
+    assert h1['last_admitted'] == {
+        'candidate_id': 3, 'total_score': 718, 'vol_order': 1,
+        'tie_rank': 1, 'admit_order': 6, 'plan_admit_order': 2,
+    }
+    assert h1['min_score'] != h1['last_admitted']['total_score']
 
     plans = {(x['plan_scope'], x['ref_plan_id']): x for x in plan_statistics(r)}
     q4 = plans[('QUOTA_ALLOC', 4)]
-    assert q4['admitted'] == 0
-    assert q4['lowest_admitted_score'] == '无'
+    assert q4['admitted_count'] == 0
+    assert q4['min_score'] is None
+    assert q4['min_score_tie_rank'] is None
     assert q4['last_admitted'] is None
 
 

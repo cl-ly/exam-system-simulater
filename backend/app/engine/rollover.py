@@ -25,13 +25,6 @@ def _assert_transfer_allowed(sim, ps, amount, reason):
                             % (reason, ps['ref_plan_id']))
 
 
-def assert_transfer_uniqueness(sim):
-    """每次结转后复查：同 (reason, source_plan_scope, source_plan_id) 只允许一条。"""
-    keys = [(t['reason'], t['source_plan_scope'], t['source_plan_id']) for t in sim.transfers]
-    if len(keys) != len(set(keys)):
-        raise TransferError('结转流水存在重复记录: %r' % keys)
-
-
 def _transfer(sim, ps, target, amount, reason):
     _assert_transfer_allowed(sim, ps, amount, reason)
     ps['transferred_out'] += amount

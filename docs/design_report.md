@@ -6,7 +6,7 @@
 
 **学　　院**：计算机科学与网络工程学院
 
-**专业年级**：软件 243
+**专业年级**：见线下提交包
 
 **成　　员**：组长、成员 1、成员 2、成员 3、成员 4（公开仓库已脱敏；姓名、学号见线下提交包）
 
@@ -14,7 +14,7 @@
 
 | 学号 | 姓名 | 身份 | 任务 | 任务占比 |
 |---|---|---|---|---|
-| 见线下提交包 | 组长 | 组长 | 前端和交互 | 21% |
+| 见线下提交包 | 组长 | 组长 | 前端和交互（前端 5 页、Docker/启动脚本、演示脚本与仓库审核） | 21% |
 | 见线下提交包 | 成员 1 | 组员 | 规则引擎 | 21% |
 | 见线下提交包 | 成员 2 | 组员 | 后端与数据库 | 20% |
 | 见线下提交包 | 成员 3 | 组员 | 测试与报告 | 20% |
@@ -26,9 +26,9 @@
 
 **额外实现功能（扩展功能）**：五条系统不变量自动校验（唯一录取、不超名额、资格合规、名额守恒、账实一致）；T01–T14 黄金用例回归与 111 项后端 pytest；统计口径（最低录取分、末位考生总分/志愿号/同分序号，无人录取返回「无」）；计划切分生产实现（10%/50%/40%，向下取整）；续跑规则变更/跳批/独立快照摘要拦截；恢复父状态重复流水校验；结转防重校验；前端 Mock 演示引擎可离线演示。
 
-**学生自评主要亮点**：规则引擎为纯函数、可重复运行（同参数两次 FULL 与逐批 1→4 结果完全一致）；黄金期望来自人工推演并冻结（golden-frozen；T14 PLAN#6 增补断言待成员 3 复核），不以程序输出反填期望；不变量在 6 组规则变体下恒成立；引擎按梯度/志愿/计划池分桶索引，保持投档顺序与日志语义不变。
+**学生自评主要亮点**：规则引擎为纯函数、可重复运行（同参数两次 FULL 与逐批 1→4 结果完全一致）；黄金期望来自人工推演并冻结（golden-frozen），不以程序输出反填期望；不变量在 6 组规则变体下恒成立；引擎按梯度/志愿/计划池分桶索引，保持投档顺序与日志语义不变。
 
-**学生自评主要缺陷**：成员 4 的 `data_io` 导入/生成/压测与全异常脏数据样例待接入；界面截图待补；15 万考生规模尚待验证（当前仅有 2000 人本地基准记录）。
+**学生自评主要缺陷**：成员 4 的 `data_io` 导入/生成/压测与全异常脏数据样例待接入；15 万考生规模尚待验证（当前仅有 2000 人本地基准记录）。
 
 ---
 
@@ -66,7 +66,7 @@
 
 | 成员 | 职责 | 负责目录 | 占比 |
 |---|---|---|---|
-| 组长 | 前端和交互 | `frontend/` | 21% |
+| 组长 | 前端和交互（前端 5 页、Docker/启动脚本、演示脚本与仓库审核） | `frontend/` | 21% |
 | 成员 1 | 规则引擎 | `backend/app/engine/`、`docs/rules.md` | 21% |
 | 成员 2 | 后端与数据库 | `backend/app/models/`、`api/`、`services/` | 20% |
 | 成员 3 | 测试与报告 | `backend/tests/`、`docs/` | 20% |
@@ -88,7 +88,7 @@
 3. 运行环境：
    - Python 3.11+，`pip install -r backend/requirements-dev.txt`（pytest）
    - Node.js 18+；`npm --prefix frontend ci && npm --prefix frontend test`
-   - 浏览器（Edge / Chrome）打开前端 4 个页面
+   - 浏览器（Edge / Chrome）打开前端 5 个页面
    - 可选：Docker Compose（前端 8080 / 后端 8000）
 4. 开发工具：FastAPI / SQLAlchemy / SQLite（PostgreSQL）/ Vue 3 / Vite / Element Plus / ECharts / pytest / Docker
 
@@ -99,7 +99,7 @@
 ```
 frontend (Vue3/Vite)  ──HTTP──▶  backend (FastAPI)
   src/api/mock.js（演示引擎）        app/engine/   投档规则（纯函数）
-  src/views/*.vue 4 页               app/models/   11 张表
+  src/views/*.vue 5 页               app/models/   11 张表
   src/api/client.js 接口层           app/services/ 快照、编排、查询
                                      app/data_io/  导入校验、生成、导出
                                      tests/        pytest 黄金用例回归
@@ -134,34 +134,37 @@ docs/       设计、推演、对照、部署、演示文档
 - 结转：批末先 BATCH1 后 BATCH2，目标为本校 batch=3 的 PLAN 状态；初始化对「第二批总额 − 已分配」执行 INIT_ADJUST；`transferred_out` 非 0 或同源同因重复时 `_assert_transfer_allowed` 报错，流水键集合保证 O(1) 防重；恢复父状态时若流水条数不等于唯一键数抛 `TransferError`。
 - 五条不变量：`unique_admission`、`no_over_capacity`、`valid_admission`、`plan_conservation`、`stats_consistent`（admitted 合计 == 明细条数；remain 合计 == effective − out − admitted；未录取人数 == 考生数 − 录取数）。
 - 续跑校验：全新 BATCH 只能从第 1 批开始（或 FULL 一次跑完）；续跑只能执行 `completed_batch + 1`；越界/跳批/回退/对已完成运行续跑 → `ValidationError(INVALID_BATCH)`；续跑改规则参数 → `ValidationError(RULES_CHANGED)`；引擎独立计算业务数据摘要（忽略输入自带的 `data_version` 字段），与父状态不一致 → `DATA_VERSION_MISMATCH`；非法规则参数统一转 `ValidationError`。
-- 日志与统计：ADMIT/SKIP 全量记录批次、档位、志愿、计划、余额；低于 L 的 `BELOW_L` 统一在第一批结束后补记，使 FULL 与逐批运行日志顺序一致；最低录取分与末位考生分别按 `min(score)` 与 `max(admit_order)` 计算，无人录取返回「无」。
+- 日志与统计：ADMIT/SKIP 全量记录批次、档位、志愿、计划、余额；低于 L 的 `BELOW_L` 统一在第一批结束后补记，使 FULL 与逐批运行日志顺序一致；最低录取分与末位考生分别按 `min(score)` 与 `max(admit_order)` 计算，无人录取返回 null（展示为「无」）。
 
 ### 4.4 数据模型与接口设计（成员 2）
 
 - 11 张表：`school` / `candidate` / `plan` / `quota_allocation` / `qualification` / `volunteer` / `run` / `run_plan_state` / `admission` / `admission_log` / `transfer_log`。
 - 接口：`POST /api/runs/validate`（运行前体检）、`POST /api/runs`（FULL / BATCH，`parent_run_id`）、四维查询（考生轨迹/计划/高中/初中）、`POST /api/cases/compare`（滑档 A/B）、数据模板/导入/生成/导出。
-- 统计口径：分列最低录取分与末位考生（总分/志愿号/同分序号），无人录取返回「无」。
+- 统计口径：分列最低录取分与末位考生（总分/志愿号/同分序号），无人录取返回 null（展示为「无」）。
 
 ## 五、模块展示说明
 
-### 5.1 前端 4 页
+### 5.1 前端 5 页
 
 | 路由 | 页面 | 主要功能 |
 |---|---|---|
+| `/` | 首页 | 中考录取模拟入口：开始模拟、体验案例、最近模拟 |
 | `/data` | 数据与计划管理 | 6 类基础数据页签、生成虚构数据（seed）、批量导入与异常样例（导入/生成/导出目前为 Mock 演示，真实后端待接入） |
 | `/run` | 投档运行控制台 | 规则参数、运行前体检、完整/按批执行、5 条不变量、结转流水 |
 | `/results` | 结果查询与统计看板 | 指标卡、分布图、学校/计划/初中统计、考生轨迹、倒挂清单、导出 |
 | `/cases` | 高分滑档 A/B 对照 | 两组经典案例、改志愿重跑对比、A/B 日志 |
 
-> 界面截图待统稿按模板补入（见线下提交包）。
+> 界面截图见 `docs/screenshots/`（8 张：home、data、run_params、run_snapshot、results、results_trace、compare、cases）。
+
+![模拟首页](screenshots/home.png)
 
 ### 5.2 测试过程与结果
 
-- **策略**：先人工推演 → 冻结黄金期望（golden-frozen；T14 PLAN#6 增补断言待成员 3 复核）→ 引擎对齐实现 → pytest 回归。不一致先查 `docs/manual_dry_run.md`，禁止用程序输出反填期望。
+- **策略**：先人工推演 → 冻结黄金期望（golden-frozen）→ 引擎对齐实现 → pytest 回归。不一致先查 `docs/manual_dry_run.md`，禁止用程序输出反填期望。
 - **小数据集**：`backend/tests/golden/small_dataset.json`：2 初中（J1/J2）、4 高中（H1 三批全流程、H2 三批纯统招、H3 四批统招、H4 三批无自招）、16 考生、7 计划、4 条名额分配、3 条资格、20 条志愿。
 - **黄金场景 T01–T14**：T01 基准全流程；T02 梯度边界；T03 控制线边界；T04 同分序号；T05 第一批自招（含 NO_QUALIFICATION / RANK_INSUFFICIENT）；T06 名额隔离 + INIT_ADJUST；T07/T08 第一批/第二批余额结转；T09 空志愿与待定；T10 志愿序；T11 异常拦截（10 条脏数据）；T12 可重复运行；T13 跨梯度多志愿优先；T14 统计口径。
 - **自动化回归**：`test_engine_golden.py` 37 项；`test_invariants.py` 19 项（5 条不变量、边界分数 =L/L-1/=G1/G1-1、名额隔离、幂等结转、可重复运行、规则变体、400 人比例切分 40/200/160、续跑/批次校验、统计口径、issue 定位、防重结转）；`test_cases_ab.py` 4 项（两个高分滑档 A/B 案例）；`test_plan_split.py` 19 项（400/405 比例切分、非整除 floor、第四批不切）；`test_engine_guards.py` 16 项（非法参数统一 ValidationError、独立 `data_version` 摘要、恢复父状态重复流水、BELOW_L 日志时机一致）；其余为 API/迁移/快照/CRUD 集成测试。
-- **前端测试**：`frontend/tests/admission.test.js` 12 项（node:test）。
+- **前端测试**：21 项（node:test）——`adapter.test.js` 7 + `admission.test.js` 13 + `workspace.test.js` 1。
 - **结果**：`python -X utf8 -m pytest backend/tests -q` → **111 passed**。不变量在 6 组规则变体下恒成立；最低录取分 711 ≠ 末位考生 718（H1）、最低 632 ≠ 末位 671（PLAN#6）的统计口径由 T14 断言。
 
 ### 5.3 部署与运行
@@ -175,4 +178,4 @@ docs/       设计、推演、对照、部署、演示文档
 - **测试先行**：先按规则手工推演、冻结黄金期望，再让实现对齐；出现不一致先查推演是否正确，不用程序输出反填期望。
 - **规则隔离**：录取逻辑只在 `backend/app/engine/`，纯函数、无数据库依赖，便于回归与复用。
 - **团队协作**：分支按 `main ← dev ← feat/<成员>-<模块>`，PR 评审；`engine/` 与 `tests/golden/` 的改动须成员 1 与成员 3 交叉确认。
-- **不足与改进**：成员 4 的 `data_io` 导入/生成/压测与全异常脏数据样例待接入；界面截图与模板终稿待统稿；跨语言口径（Python 引擎与前端 mock）只验证到测试覆盖的场景；15 万考生规模尚待验证（当前仅有 2000 人本地基准记录）。
+- **不足与改进**：成员 4 的 `data_io` 导入/生成/压测与全异常脏数据样例待接入；模板终稿待统稿；跨语言口径（Python 引擎与前端 mock）只验证到测试覆盖的场景；15 万考生规模尚待验证（当前仅有 2000 人本地基准记录）。

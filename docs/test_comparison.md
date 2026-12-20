@@ -14,7 +14,7 @@
 | 失败 | 0 |
 | 运行命令 | `python -X utf8 -m pytest backend/tests -q` |
 | 运行结果 | `111 passed` |
-| 前端 | `frontend/tests/admission.test.js` 12 项 |
+| 前端 | 21 项（adapter.test.js 7 + admission.test.js 13 + workspace.test.js 1） |
 
 ## 2. 14 个黄金场景：预期 vs 实际
 
@@ -33,7 +33,7 @@
 | T11 | 异常拦截 | 10 条脏数据各命中对应错误码 | 10/10 命中（见下表） | ✅ 一致 |
 | T12 | 可重复运行 | 两次 FULL 一致；逐批 == FULL | admissions/transfers/plan_states/logs 全部一致；移除 16 号第1批志愿后 BELOW_L 在 FULL/逐批均排在第 2 条 | ✅ 一致 |
 | T13 | 跨梯度多志愿优先 | 甲 720 第 1~6 志愿、乙 690 第 1 志愿都为 S6；甲在梯度带1 的第 6 志愿先录，乙在梯度带2 第 1 志愿 QUOTA_FULL | 甲 ADMIT band1 vol_seq=6，乙 SKIP QUOTA_FULL band2 vol_seq=1 | ✅ 一致 |
-| T14 | 统计口径 | H1 最低录取分 711（张敏）≠ 末位考生 718（高远，vol_seq 1，tie_seq 1）；PLAN#6 最低 632（刘晴）≠ 末位 671（黄涛，vol_seq 2）；QUOTA_ALLOC q4 无录取 → 最低录取分「无」、末位考生 null | 一致 | ✅ 一致 |
+| T14 | 统计口径 | H1 最低录取分 711（张敏）≠ 末位考生 718（高远，vol_order 1，tie_rank 1）；PLAN#6 最低 632（刘晴）≠ 末位 671（黄涛，vol_order 2）；QUOTA_ALLOC q4 无录取 → min_score null、last_admitted null（展示为「无」） | 一致 | ✅ 一致 |
 
 ## 3. T11 脏数据异常拦截明细（10/10）
 
@@ -65,7 +65,7 @@
 | **400 人计划比例切分**（任务书第 1 页）| 第三批高中总计划 400 人 → 自招 40 / 名额分配 200 / 统招 160；400 名考生按 40/200/160 三轮录满，各池 remain 0 | 一致：batch1 40 人、batch2 200 人（QUOTA_ALLOC 200）、batch3 160 人；共 400 全录 | ✅ |
 | 续跑改规则参数 | `run_batches(prev=批1, raw={'line_g1':700})` → ValidationError `RULES_CHANGED` | 一致 | ✅ |
 | 批次校验 | 越界 / 首次跳批 / 回退 / 跳批 / 对已完成运行续跑 → ValidationError `INVALID_BATCH` | 一致 | ✅ |
-| 统计口径 | 无人录取 → 「无」、末位考生 None；最低录取分 711 ≠ 末位考生 718（总分/vol_seq/tie_seq） | 一致 | ✅ |
+| 统计口径 | 无人录取 → min_score/last_admitted null（展示为「无」）；最低录取分 711 ≠ 末位考生 718（总分/vol_order/tie_rank） | 一致 | ✅ |
 | validation issue 定位 | INVALID_SCORE → row=1, entity=candidates, id=1；VOLUNTEER_GAP → row=最后一条, id=99 | 一致 | ✅ |
 | 防重结转 | 已结转源计划（transferred_out=1）再次 `_assert_transfer_allowed` → TransferError；整轮结转流水无重复 | 一致 | ✅ |
 | 续跑快照摘要 | 保留旧 `data_version` 但改成绩/志愿 → `DATA_VERSION_MISMATCH`；原快照可正常续跑 | 一致（两种篡改均拦截） | ✅ |

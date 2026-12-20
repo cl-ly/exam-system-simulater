@@ -18,6 +18,9 @@ if [ -f "$ROOT_DIR/backend/app/main.py" ]; then
   fi
   mkdir -p "$BACKEND_DIR/data" "$BACKEND_DIR/snapshots"
   (cd "$BACKEND_DIR" && "$PYTHON_BIN" -m alembic upgrade head)
+  if [ -f "$ROOT_DIR/scripts/seed_demo.py" ]; then
+    (cd "$BACKEND_DIR" && "$PYTHON_BIN" "$ROOT_DIR/scripts/seed_demo.py")
+  fi
   (cd "$BACKEND_DIR" && "$PYTHON_BIN" -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload) &
   BACKEND_PID=$!
   trap 'kill "$BACKEND_PID" 2>/dev/null || true' EXIT

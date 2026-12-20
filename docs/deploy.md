@@ -20,7 +20,14 @@ Linux / macOS：
 bash scripts/start.sh
 ```
 
-脚本会清除 `PYTHONHOME` 与 `PYTHONPATH` 干扰变量，检测到 `backend/app/main.py` 时启动后端（`http://localhost:8000`），随后启动前端（`http://localhost:5173`）。打开首页，点击右上角的设置图标可选择“本地演示”或“后端服务”。本地演示使用虚构数据，刷新后恢复初始样例。操作步骤见[演示脚本](demo_script.md)。
+脚本会清除 `PYTHONHOME` 与 `PYTHONPATH` 干扰变量，检测到 `backend/app/main.py` 时优先选用 `backend/.venv`，自动检查依赖、执行 `alembic upgrade head`，空库时自动通过 `scripts/seed_demo.py` 载入 16 人默认演示集并启动后端（`http://localhost:8000`），随后启动前端（`http://localhost:5173`）。打开首页，点击右上角设置图标可切换“本地演示”或“后端服务”。本地演示刷新后恢复初始样例。操作步骤见[演示脚本](demo_script.md)。
+
+如需手动向空库写入 16 人基准演示数据（已有数据时自动跳过，不覆盖）：
+
+```powershell
+cd backend
+python ..\scripts\seed_demo.py
+```
 
 ## 方式二：Docker Compose 一键部署
 
@@ -28,8 +35,8 @@ bash scripts/start.sh
 docker compose up --build -d
 ```
 
-- 前端入口：`http://localhost:8080`（Nginx 自动将 `/api` 代理至 `backend:8000`）
-- 后端接口：`http://localhost:8000/docs`
+- 前端入口：`http://localhost:8080`（Nginx 启用 gzip、`client_max_body_size 50m` 与 180s 代理超时，将 `/api` 代理至 `backend:8000`）
+- 后端接口：`http://localhost:8000/docs`（容器内置 `/api/health` 健康检查，前端等待后端就绪后启动）
 - 停止并清理卷：
 
 ```bash

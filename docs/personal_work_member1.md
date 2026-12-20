@@ -53,7 +53,12 @@
 - `rollover.py`：用结转键集合做 O(1) 防重，避免每次结转扫描全部流水。
 - `runner.py`：志愿索引改用 `(candidate_id, batch, seq)` 元组键；低于 L 的补记日志改为集合判断。
 - 等价性核对：用同一份 16 人数据和 2000 人/20 高中/2.4 万志愿数据分别运行重构前、
-  重构后引擎，录取、计划状态、结转与完整日志逐字节一致；2000 人本地基准由数秒降至约 0.1 秒。
+  重构后引擎，录取、计划状态、结转与完整日志逐字节一致。
+- 2000 人基准已入仓，可复查：`python backend/scripts/bench_engine.py --candidates 2000 --juniors 50 --highs 20 --seed 2026`；
+  本机结果 `build≈0.02s run≈0.12s admitted=1707 invariants=True`（计时随机器变化）。
+- 统计口径与 API 字段名对齐：`admitted_count`、`min_score`、`min_score_tie_rank`、
+  `last_admitted`（`vol_order` / `tie_rank` / `admit_order` / `plan_admit_order`）；无人录取返回 `null`，展示层显示「无」。
+  T14 黄金期望已同步为 null，需成员 3 重新签认后再打 `golden-frozen` 标签。
 
 ### 6. 联调与回归
 
@@ -74,8 +79,10 @@
 | `backend/app/engine/invariants.py` | 五条不变量断言 |
 | `backend/app/engine/runner.py` | 运行入口、参数校验、`data_version`、续跑守卫 |
 | `backend/app/engine/bands.py` | 梯度带与自动 G1 |
+| `backend/app/engine/stats.py` | 统计口径：`min_score` / `last_admitted`，无人录取 null |
 | `backend/tests/test_plan_split.py` | 计划切分测试（19 项） |
 | `backend/tests/test_engine_guards.py` | 参数、快照摘要、重复流水与日志时机测试（16 项） |
+| `backend/scripts/bench_engine.py` | 2000 人固定 seed 性能基准脚本 |
 | `backend/tests/golden/T14.json` | 补 PLAN#6 统计口径断言 |
 
 ## 三、自评
