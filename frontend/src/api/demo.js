@@ -1,4 +1,3 @@
-// 保留手工案例，用独立的学校与计划扩充演示数据。
 export function extendDemo(data, seed) {
   let state = seed
   const draw = (limit) => {

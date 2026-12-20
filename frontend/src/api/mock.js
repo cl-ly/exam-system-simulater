@@ -19,7 +19,6 @@ function meetsControl(score, line, op = '>=') {
   return op === '>' ? score > line : score >= line
 }
 
-// 初始演示数据：2 初中、4 高中、16 考生
 function createInitialState() {
   const schools = [
     { id: 1, code: 'J1', name: '越秀第一中学（初中）', type: 'JUNIOR', unified_batch: null, self_recruit_flag: false },
@@ -73,14 +72,11 @@ function createInitialState() {
   ]
 
   const volunteers = [
-    // 第一批自主招生
     { id: 1, year: 2026, candidate_id: 1, batch: 1, seq: 1, target_school_id: 3 },
     { id: 2, year: 2026, candidate_id: 16, batch: 1, seq: 1, target_school_id: 3 },
-    // 第二批名额分配
     { id: 3, year: 2026, candidate_id: 5, batch: 2, seq: 1, target_school_id: 3 },
     { id: 4, year: 2026, candidate_id: 6, batch: 2, seq: 1, target_school_id: 3 },
     { id: 5, year: 2026, candidate_id: 10, batch: 2, seq: 1, target_school_id: 6 },
-    // 第三批统招（含前序已录考生后续志愿以覆盖 ALREADY_ADMITTED）
     { id: 6, year: 2026, candidate_id: 1, batch: 3, seq: 1, target_school_id: 3 },
     { id: 7, year: 2026, candidate_id: 2, batch: 3, seq: 1, target_school_id: 3 },
     { id: 8, year: 2026, candidate_id: 3, batch: 3, seq: 1, target_school_id: 3 },
@@ -94,7 +90,6 @@ function createInitialState() {
     { id: 16, year: 2026, candidate_id: 11, batch: 3, seq: 2, target_school_id: 6 },
     { id: 17, year: 2026, candidate_id: 12, batch: 3, seq: 1, target_school_id: 6 },
     { id: 18, year: 2026, candidate_id: 13, batch: 3, seq: 1, target_school_id: 6 },
-    // 第四批统招
     { id: 19, year: 2026, candidate_id: 14, batch: 4, seq: 1, target_school_id: 5 },
     { id: 20, year: 2026, candidate_id: 15, batch: 4, seq: 1, target_school_id: 5 }
   ]
@@ -348,7 +343,6 @@ function executeSimulation(snapshot, rawRuleParams, targetBatch = 4, prevState =
             })
           }
         }
-        // 第一批未用名额结转至本校第三批
         if (ps.remain > 0) {
           const target = planStates.find((t) => t.batch === 3 && t.school_id === ps.school_id)
           if (target) {
@@ -373,7 +367,6 @@ function executeSimulation(snapshot, rawRuleParams, targetBatch = 4, prevState =
         }
       }
     } else {
-      // 对前序批次已录取但填报了本批志愿的考生记录 ALREADY_ADMITTED
       const prevAdmittedVols = snapshot.volunteers
         .filter((v) => v.batch === batch && admittedCandIds.has(v.candidate_id))
         .sort((a, b) => a.candidate_id - b.candidate_id || a.seq - b.seq)
@@ -534,7 +527,6 @@ function executeSimulation(snapshot, rawRuleParams, targetBatch = 4, prevState =
     }
   }
 
-  // 记录低于 L 的考生
   if (targetBatch >= 1) {
     for (const c of snapshot.candidates) {
       if (c.total_score < L && !logs.some((l) => l.candidate_id === c.id && l.reason_code === 'BELOW_L')) {
@@ -555,7 +547,6 @@ function executeSimulation(snapshot, rawRuleParams, targetBatch = 4, prevState =
     }
   }
 
-  // 五条系统不变量校验
   const uniqueOk = new Set(admissions.map((a) => a.candidate_id)).size === admissions.length
   const overCapOk = planStates.every((p) => p.admitted <= p.effective)
   const validAdmissionOk = admissions.every((a) => {
@@ -668,12 +659,9 @@ function currentSnapshot() {
   })
 }
 
-buildRunRecord(
-  currentSnapshot(),
-  { line_min: 492, line_g1: 712, line_delta: 40, control_line_op: '>=', g1_mode: 'MANUAL' },
-  'FULL',
-  4
-)
+// 保留初始化时的独立快照，体验案例时无需覆盖当前数据。
+const exampleRun = buildRunRecord(currentSnapshot(), {}, 'FULL', 4)
+exampleRun.is_example = true
 
 function getRun(runId) {
   const run = db.runs.find((r) => r.id === Number(runId))
@@ -833,7 +821,6 @@ async function handleRequest(config) {
   const params = config.params || {}
   const data = config.data
 
-  // 实体 CRUD
   const entityMatch = url.match(/^\/(schools|candidates|plans|quota-allocations|qualifications|volunteers)(?:\/(\d+))?$/)
   if (entityMatch) {
     const keyMap = {
@@ -848,7 +835,8 @@ async function handleRequest(config) {
     const id = entityMatch[2] ? Number(entityMatch[2]) : null
     if (method === 'GET') {
       let list = decorateEntityRows(key, clone(db[key]))
-      if (params.type) list = list.filter((x) => x.type === params.type)
+      const schoolType = params.school_type || params.type
+      if (schoolType) list = list.filter((x) => x.type === schoolType)
       if (params.candidate_id) list = list.filter((x) => x.candidate_id === Number(params.candidate_id))
       if (params.keyword) {
         const kw = String(params.keyword).toLowerCase()
@@ -879,7 +867,6 @@ async function handleRequest(config) {
     return item ?? { ok: true }
   }
 
-  // 模板下载 / 导入 / 数据生成
   if (url.startsWith('/data/template/')) {
     return template(url.split('/').pop())
   }
@@ -908,7 +895,6 @@ async function handleRequest(config) {
     }
   }
 
-  // 运行前校验 & 执行
   if (url === '/runs/validate' && method === 'POST') {
     return validateData(db, resolveRuleParams(db, data?.rule_params))
   }
@@ -941,7 +927,6 @@ async function handleRequest(config) {
     return clean
   }
 
-  // 统计与查询
   const statsMatch = url.match(/^\/stats\/(\d+)$/)
   if (statsMatch) {
     const run = getRun(statsMatch[1])
@@ -1122,7 +1107,6 @@ async function handleRequest(config) {
     return new Blob(['\uFEFF' + header + lines.join('\n')], { type: 'text/csv;charset=utf-8' })
   }
 
-  // 高分滑档 A/B 对照（基于指定 run_id 快照与规则参数）
   if (url === '/cases/compare' && method === 'POST') {
     const baseRun = data?.run_id ? getRun(data.run_id) : db.runs[0]
     const snapA = baseRun ? clone(baseRun._snapshot) : currentSnapshot()

@@ -1,4 +1,5 @@
 export const REASON_MAP = {
+  ADMITTED: { label: '已录取', type: 'success' },
   BELOW_L: { label: '低于最低控制线', type: 'danger' },
   BELOW_CONTROL: { label: '未达计划控制线', type: 'warning' },
   QUOTA_FULL: { label: '计划名额已满', type: 'info' },

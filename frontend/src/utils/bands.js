@@ -1,6 +1,6 @@
 export function buildGradientBands(g1, delta, l) {
-  const safeG1 = Number(g1)
   const safeL = Number(l)
+  const safeG1 = Math.max(Number(g1), safeL)
   const safeDelta = Math.max(1, Number(delta) || 40)
   const bands = [
     {

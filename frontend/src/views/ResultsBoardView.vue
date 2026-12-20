@@ -1,32 +1,29 @@
 <template>
   <div class="page-shell">
     <div class="page-header">
-      <div>
-        <h1 class="page-title">结果查询与统计看板</h1>
-        <p class="page-subtitle">区分学校总体统计与分批计划统计，分列最低录取分与末位考生，支持四维下钻与轨迹回放</p>
-      </div>
+      <h1 class="page-title">录取结果</h1>
       <div class="toolbar-actions">
         <el-select
-          v-model="selectedRunId"
-          placeholder="选择运行快照"
-          style="width: 200px"
-          @change="handleRunChange"
+          :model-value="selectedRunId"
+          aria-label="选择模拟记录"
+          placeholder="选择模拟记录"
+          class="record-select"
+          @change="selectRecord"
         >
           <el-option
             v-for="r in appStore.runs"
             :key="r.id"
-            :label="`Run #${r.id} (${r.mode === 'FULL' ? '完整' : `第${r.target_batch}批`})`"
+            :label="recordLabel(r)"
             :value="r.id"
           />
         </el-select>
-
-        <el-button :loading="loading" @click="loadAll">
+        <el-button :loading="loading" @click="initPage">
           <el-icon><Refresh /></el-icon>
           <span>刷新</span>
         </el-button>
 
         <el-dropdown @command="handleExport">
-          <el-button type="primary" :disabled="!selectedRunId">
+          <el-button :disabled="!ready">
             <el-icon><Download /></el-icon>
             <span>导出结果</span>
           </el-button>
@@ -40,23 +37,43 @@
       </div>
     </div>
 
-    <el-alert
-      v-if="loadError"
-      type="error"
-      :title="loadError"
-      show-icon
-      closable
-      @close="loadError = ''"
-    >
-      <template #default>
-        <el-button link type="danger" @click="loadAll">重试</el-button>
-      </template>
-    </el-alert>
-
-    <el-empty v-if="!selectedRunId && !loading" description="暂无运行结果，请先在投档控制台执行模拟" />
+    <el-skeleton v-if="loading" :rows="5" animated />
+    <el-empty v-else-if="!ready" :description="emptyMessage">
+      <el-button v-if="loadError" @click="initPage">重新加载</el-button>
+      <el-button type="primary" @click="router.push('/')">返回首页</el-button>
+      <el-button @click="router.push('/run')">开始模拟</el-button>
+    </el-empty>
 
     <template v-else>
-      <!-- 顶部 4 张核心统计卡 -->
+      <section class="surface-card lookup" aria-label="查询考生录取过程">
+        <div v-if="!completed" class="partial-run">
+          已完成第 {{ finishedBatch }} 批，当前为阶段结果。
+          <router-link :to="{ path: '/run', query: { run: selectedRunId } }">继续第 {{ finishedBatch + 1 }} 批</router-link>
+        </div>
+        <div class="lookup-search">
+          <form role="search" @submit.prevent="findCandidate">
+            <el-input
+              v-model="searchTerm"
+              placeholder="输入考生姓名或考生号"
+              aria-label="输入考生姓名或考生号"
+              size="large"
+              clearable
+              @input="clearSearch"
+            >
+              <template #prefix><el-icon><Search /></el-icon></template>
+            </el-input>
+            <el-button type="primary" size="large" :loading="searching" native-type="submit">查考生</el-button>
+          </form>
+          <div v-if="searchMessage" role="status" class="search-note">{{ searchMessage }}</div>
+        </div>
+        <div v-if="suggestions.length" class="suggestions">
+          <span>{{ matches ? '匹配考生' : '快速查看' }}</span>
+          <button v-for="row in suggestions" :key="row.id" type="button" @click="openTrace(row)">
+            {{ row.name }} · {{ matches ? row.exam_no : row.total_score + ' 分' }}
+          </button>
+        </div>
+      </section>
+
       <div class="kpi-grid">
         <el-tooltip content="各校初始总计划合计，不含一二批结转重复计数" placement="top">
           <div class="kpi-card">
@@ -73,16 +90,15 @@
           <span class="kpi-value tabular is-accent">{{ overview.completion_rate }}%</span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">未录取人数</span>
+          <span class="kpi-label">{{ completed ? '未录取人数' : '暂未录取人数' }}</span>
           <span class="kpi-value tabular is-warn">{{ overview.unadmitted_count }}</span>
         </div>
       </div>
 
-      <!-- ECharts 双图 -->
       <div class="charts-grid">
         <section class="surface-card" role="region" aria-label="各梯度分数段考生分布与录取占比图">
           <div class="section-head">
-            <h2 class="section-title">各梯度分数段分布与录取情况</h2>
+            <h2 class="section-title">各梯度录取情况</h2>
             <span v-if="runRuleParams" class="rule-meta mono">
               G1={{ runRuleParams.line_g1 }} · Δ={{ runRuleParams.line_delta }} · L={{ runRuleParams.line_min }}
             </span>
@@ -92,16 +108,14 @@
 
         <section class="surface-card" role="region" aria-label="各批次计划完成率对比图">
           <div class="section-head">
-            <h2 class="section-title">各批次计划完成率对比</h2>
+            <h2 class="section-title">各批次计划完成率</h2>
           </div>
           <div ref="batchChartRef" class="chart-canvas" />
         </section>
       </div>
 
-      <!-- 5 视图统计与查询 -->
       <section class="surface-card">
         <el-tabs v-model="activeView">
-          <!-- 1. 学校总体统计 -->
           <el-tab-pane label="学校总体统计" name="schools">
             <div class="table-wrap" role="region" aria-label="学校总体统计表" tabindex="0">
               <el-table v-loading="loading" :data="schoolStats" border stripe empty-text="暂无学校总体统计">
@@ -126,20 +140,18 @@
                 </el-table-column>
                 <el-table-column label="操作" width="96" fixed="right">
                   <template #default="{ row }">
-                    <el-button link type="primary" @click="drillToSchool(row.school_id)">查看名单</el-button>
+                    <el-button link type="primary" @click="drillTo({ school_id: row.school_id })">查看名单</el-button>
                   </template>
                 </el-table-column>
               </el-table>
             </div>
           </el-tab-pane>
 
-          <!-- 2. 分批/分类计划统计 -->
           <el-tab-pane label="分批/分类计划统计" name="plans">
             <div class="filter-inline">
-              <el-select v-model="planBatchFilter" placeholder="全部批次" clearable style="width: 170px" @change="loadPlans">
+              <el-select v-model="planBatchFilter" placeholder="全部批次" clearable style="width: 170px">
                 <el-option v-for="b in BATCH_OPTIONS" :key="b.value" :label="b.label" :value="b.value" />
               </el-select>
-              <span class="note-text">最低录取分为已录考生总分最小值；末位考生为按投档顺序最后一名录取者；无人录取显示“无”。</span>
             </div>
 
             <div class="table-wrap" role="region" aria-label="分批分类计划统计表" tabindex="0">
@@ -173,14 +185,13 @@
                 </el-table-column>
                 <el-table-column label="操作" width="96" fixed="right">
                   <template #default="{ row }">
-                    <el-button link type="primary" @click="drillToPlan(row)">查看名单</el-button>
+                    <el-button link type="primary" @click="drillTo(row)">查看名单</el-button>
                   </template>
                 </el-table-column>
               </el-table>
             </div>
           </el-tab-pane>
 
-          <!-- 3. 初中录取汇总 -->
           <el-tab-pane label="初中录取汇总" name="juniors">
             <div class="table-wrap" role="region" aria-label="初中录取汇总表" tabindex="0">
               <el-table v-loading="loading" :data="juniorStats" border stripe empty-text="暂无初中汇总统计">
@@ -188,25 +199,29 @@
                 <el-table-column prop="junior_name" label="生源初中" min-width="180" />
                 <el-table-column prop="candidate_count" label="考生数" width="88" align="right" class-name="mono" />
                 <el-table-column prop="admitted_count" label="已录" width="80" align="right" class-name="mono" />
-                <el-table-column prop="unadmitted_count" label="未录" width="80" align="right" class-name="mono" />
+                <el-table-column prop="unadmitted_count" :label="completed ? '未录' : '暂未录'" width="80" align="right" class-name="mono" />
                 <el-table-column label="录取率" width="90" align="right" class-name="mono">
                   <template #default="{ row }">{{ row.admit_rate }}%</template>
                 </el-table-column>
-                <el-table-column label="分批录取（一/二/三/四）" width="168" align="right" class-name="mono">
+                <el-table-column v-if="hasJuniorBatchBreakdown" label="分批录取（一/二/三/四）" width="168" align="right" class-name="mono">
                   <template #default="{ row }">
                     {{ row.batch1_admitted }} / {{ row.batch2_admitted }} / {{ row.batch3_admitted }} / {{ row.batch4_admitted }}
                   </template>
                 </el-table-column>
+                <el-table-column v-else label="名额分配（已录/总额）" width="168" align="right" class-name="mono">
+                  <template #default="{ row }">
+                    {{ row.batch2_admitted_count }} / {{ row.batch2_quota_total }}
+                  </template>
+                </el-table-column>
                 <el-table-column label="操作" width="96" fixed="right">
                   <template #default="{ row }">
-                    <el-button link type="primary" @click="drillToJunior(row.junior_id)">查看名单</el-button>
+                    <el-button link type="primary" @click="drillTo({ junior_id: row.junior_id })">查看名单</el-button>
                   </template>
                 </el-table-column>
               </el-table>
             </div>
           </el-tab-pane>
 
-          <!-- 4. 考生结果与轨迹 -->
           <el-tab-pane label="考生结果与轨迹" name="candidates">
             <div class="filter-inline">
               <el-input
@@ -282,7 +297,7 @@
                       第{{ row.admit_batch }}批 · {{ row.admit_school_name }}（志愿{{ row.admit_vol_seq }}）
                     </el-tag>
                     <el-tag v-else size="small" :type="reasonTagType(row.reason_code)">
-                      未录 · {{ reasonText(row.reason_code) }}
+                      {{ completed ? '未录' : '暂未录' }} · {{ reasonText(row.reason_code) }}
                     </el-tag>
                   </template>
                 </el-table-column>
@@ -302,13 +317,13 @@
                 :total="candTotal"
                 :page-sizes="[10, 20, 50]"
                 layout="sizes, prev, pager, next"
+                :pager-count="5"
                 @current-change="loadCandidates"
-                @size-change="handleCandPageSizeChange"
+                @size-change="handleCandFilterChange"
               />
             </div>
           </el-tab-pane>
 
-          <!-- 5. 名额分配倒挂 -->
           <el-tab-pane label="名额分配倒挂" name="inversions">
             <div class="table-wrap" role="region" aria-label="名额分配倒挂清单" tabindex="0">
               <el-table
@@ -333,78 +348,106 @@
       </section>
     </template>
 
-    <!-- 考生投档轨迹抽屉 -->
-    <el-drawer v-model="drawerVisible" title="考生逐志愿投档轨迹" size="min(580px, 92vw)">
-      <div v-loading="loadingTrace">
-        <template v-if="traceData">
-          <div class="trace-header">
-            <div class="trace-name">
-              {{ traceData.candidate?.name }}
-              <span class="mono">({{ traceData.candidate?.exam_no }})</span>
-            </div>
-            <div class="trace-meta tabular">
-              {{ traceData.candidate?.junior_name }} · 总分 <strong>{{ traceData.candidate?.total_score }}</strong> · 同分序 {{ traceData.candidate?.tie_seq }}
-            </div>
-            <div style="margin-top: 8px">
-              <el-tag v-if="traceData.admission" type="success">
-                最终录取：第 {{ traceData.admission.batch }} 批 · {{ traceData.admission.school_name }}（第 {{ traceData.admission.vol_seq }} 志愿）
-              </el-tag>
-              <el-tag v-else type="danger">最终状态：未录取</el-tag>
-            </div>
+    <el-drawer
+      :model-value="drawerVisible"
+      title="考生投档轨迹"
+      size="min(580px, 100vw)"
+      @update:model-value="closeTrace"
+    >
+      <el-skeleton v-if="loadingTrace" :rows="5" animated />
+      <el-empty v-else-if="traceError" :description="traceError">
+        <el-button type="primary" @click="closeTrace">返回考生查询</el-button>
+      </el-empty>
+      <template v-else-if="traceData">
+        <div class="trace-header">
+          <div class="trace-name">
+            {{ traceData.candidate.name }} · {{ traceData.candidate.total_score }} 分
+            <span class="trace-meta">{{ traceData.candidate.exam_no }}</span>
           </div>
+          <div class="trace-meta">
+            {{ traceData.candidate.junior_name }} · 同分序 {{ traceData.candidate.tie_seq }} · 模拟 #{{ selectedRunId }}
+          </div>
+          <h3 v-if="traceData.admission" class="outcome is-admitted">
+            第 {{ traceData.admission.batch }} 批第 {{ traceData.admission.vol_seq }} 志愿被{{ traceData.admission.school_name }}录取
+          </h3>
+          <h3 v-else class="outcome">{{ completed ? '四个批次结束，未录取' : '截至第 ' + finishedBatch + ' 批，暂未录取' }}</h3>
+          <p class="outcome-note">{{ traceSummary }}</p>
+          <el-button
+            v-if="completed"
+            type="primary"
+            @click="router.push({ path: '/cases', query: { run: selectedRunId, candidate: traceData.candidate.id } })"
+          >
+            调整志愿再试
+          </el-button>
+          <el-button v-else type="primary" @click="router.push('/run')">继续第 {{ finishedBatch + 1 }} 批</el-button>
+        </div>
+        <h3 class="drawer-sub">投档过程</h3>
+        <ol v-if="traceSteps.length" class="timeline">
+          <li v-for="step in traceSteps" :key="step.step_seq" :class="{ admitted: step.action === 'ADMIT' }">
+            <strong>
+              {{ step.batch ? '第 ' + step.batch + ' 批' : '控制线校验' }}
+              <template v-if="step.vol_seq"> · 第 {{ step.vol_seq }} 志愿</template>
+              <template v-if="step.school_id"> · {{ step.school_name }}</template>
+            </strong>
+            <p>{{ step.explanation }}</p>
+            <span class="trace-meta">
+              步骤 {{ step.step_seq }}
+              <template v-if="step.band_idx"> · 第 {{ step.band_idx }} 梯度</template>
+              <template v-if="step.school_id && step.remain_before != null"> · 名额 {{ step.remain_before }} → {{ step.remain_after }}</template>
+            </span>
+          </li>
+        </ol>
+        <p v-else class="trace-meta">这次模拟还没有该考生的投档记录。</p>
 
-          <h3 class="drawer-sub">已填报志愿</h3>
-          <el-table :data="traceData.volunteers || []" border size="small" empty-text="未填报志愿">
-            <el-table-column label="批次" width="84">
-              <template #default="{ row }">第 {{ row.batch }} 批</template>
-            </el-table-column>
-            <el-table-column prop="seq" label="志愿序" width="80" align="right" class-name="mono" />
-            <el-table-column prop="school_name" label="目标高中" />
-          </el-table>
-
-          <h3 class="drawer-sub">投档处理日志</h3>
-          <el-table :data="traceData.logs || []" border size="small" empty-text="无处理日志">
-            <el-table-column prop="step_seq" label="步序" width="66" align="right" class-name="mono" />
-            <el-table-column label="批次/梯度" width="108">
-              <template #default="{ row }">
-                {{ row.batch ? `第${row.batch}批` : '前置' }}{{ row.band_idx ? ` / T${row.band_idx}` : '' }}
-              </template>
-            </el-table-column>
-            <el-table-column prop="school_name" label="目标高中" min-width="120" />
-            <el-table-column label="动作与原因" min-width="185">
-              <template #default="{ row }">
-                <el-tag v-if="row.action === 'ADMIT'" size="small" type="success">录取</el-tag>
-                <el-tag v-else size="small" :type="reasonTagType(row.reason_code)">
-                  跳过 · {{ reasonText(row.reason_code) }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="余额变化" width="90" align="right" class-name="mono">
-              <template #default="{ row }">{{ row.remain_before }} → {{ row.remain_after }}</template>
-            </el-table-column>
-          </el-table>
-        </template>
-      </div>
+        <h3 class="drawer-sub">已填报志愿</h3>
+        <el-table :data="traceData.volunteers || []" border size="small" empty-text="未填报志愿">
+          <el-table-column label="批次" width="84">
+            <template #default="{ row }">第 {{ row.batch }} 批</template>
+          </el-table-column>
+          <el-table-column prop="seq" label="志愿序" width="80" align="right" class-name="mono" />
+          <el-table-column prop="school_name" label="目标高中" />
+        </el-table>
+      </template>
     </el-drawer>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { buildGradientBands } from '@/utils/bands'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts/core'
 import { BarChart, LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent, MarkLineComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { api } from '@/api/client'
+import { fetchAllPages } from '@/api/adapter'
 import { BATCH_OPTIONS, reasonText, reasonTagType } from '@/constants/reasons'
 import { useAppStore } from '@/stores/app'
 
 echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, LegendComponent, MarkLineComponent, CanvasRenderer])
 
 const appStore = useAppStore()
+const router = useRouter()
+const route = useRoute()
+const selectedRun = computed(() => appStore.runs.find((r) => r.id === selectedRunId.value))
+const finishedBatch = computed(() => selectedRun.value?.mode === 'FULL' ? 4 : Number(selectedRun.value?.target_batch || 0))
+const completed = computed(() => finishedBatch.value === 4 && runSucceeded(selectedRun.value))
+const ready = ref(false)
+const emptyMessage = computed(() => loadError.value || '还没有模拟结果。可以从首页选择案例，或开始一次模拟。')
+const searchTerm = ref('')
+const searching = ref(false)
+const matches = ref(null)
+const examples = ref([])
+const searchMessage = ref('')
+const suggestions = computed(() => matches.value ?? examples.value)
+let pageRequest = 0
+let searchRequest = 0
+let listRequest = 0
+let traceRequest = 0
 const selectedRunId = ref(null)
-const loading = ref(false)
+const loading = ref(true)
 const loadingCands = ref(false)
 const loadingTrace = ref(false)
 const loadError = ref('')
@@ -415,8 +458,11 @@ const overview = ref({ total_quota: 0, total_effective: 0, total_admitted: 0, co
 const inversions = ref([])
 const schoolStats = ref([])
 const juniorStats = ref([])
+const hasJuniorBatchBreakdown = computed(() => juniorStats.value.some((r) => r.batch1_admitted !== null))
 const allPlansCache = ref([])
-const planStats = ref([])
+const planStats = computed(() => planBatchFilter.value
+  ? allPlansCache.value.filter((p) => p.batch === planBatchFilter.value)
+  : allPlansCache.value)
 const candidateRows = ref([])
 const highSchools = ref([])
 const juniorSchools = ref([])
@@ -433,11 +479,61 @@ const candTotal = ref(0)
 
 const drawerVisible = ref(false)
 const traceData = ref(null)
+const traceError = ref('')
 
 const scoreChartRef = ref(null)
 const batchChartRef = ref(null)
 let scoreChart = null
 let batchChart = null
+
+function runSucceeded(run) {
+  return ['SUCCESS', 'COMPLETED'].includes(run?.status)
+}
+
+function recordLabel(run) {
+  const scope = run.mode === 'FULL' ? '完整投档' : `至第 ${run.target_batch} 批`
+  const state = runSucceeded(run) ? scope : run.status === 'FAILED' ? '校验失败' : '进行中'
+  return `${run.is_example ? '案例' : '模拟'} #${run.id} · ${state}`
+}
+
+function explainStep(step) {
+  if (step.action === 'ADMIT') return '符合录取条件，获得该校名额，后续志愿不再参与投档。'
+  if (step.reason_code === 'BELOW_L' && runRuleParams.value?.line_min != null) {
+    return `总分 ${traceData.value.candidate.total_score} 分，低于最低控制线 ${runRuleParams.value.line_min} 分，无法参与录取。`
+  }
+  if (step.reason_code === 'QUOTA_FULL') {
+    const juniorId = step.junior_id ?? traceData.value.candidate.junior_id
+    const last = allPlansCache.value.find((p) =>
+      p.school_id === step.school_id && p.batch === step.batch && (p.batch !== 2 || p.junior_id === juniorId)
+    )?.last_admitted
+    if (!last) return '轮到该志愿时，计划名额已用完。'
+    const params = runRuleParams.value
+    const band = params && buildGradientBands(params.line_g1, params.line_delta, params.line_min)
+      .find((b) => b.idx === step.band_idx)
+    const earlierChoice = band && last.score >= band.min && last.score < band.max && last.vol_seq < step.vol_seq
+    const rule = earlierChoice ? '同一梯度先处理靠前的志愿。' : ''
+    return `${rule}最后一个名额已由${last.candidate_name}（${last.score} 分，第 ${last.vol_seq} 志愿）获得。`
+  }
+  return reasonText(step.reason_code)
+}
+
+const traceSteps = computed(() => (traceData.value?.logs || []).map((step) => ({
+  ...step, explanation: explainStep(step)
+})))
+
+const traceSummary = computed(() => {
+  const { admission, volunteers, logs } = traceData.value
+  if (admission) return '录取后退出本批次及后续批次。'
+  if (logs.some((l) => l.reason_code === 'BELOW_L')) return '总分低于全市最低控制线。'
+  if (!volunteers.length) return '该考生没有填报志愿。'
+  const pending = volunteers.find((v) => v.batch > finishedBatch.value)
+  if (pending) return `第 ${pending.batch} 批志愿还没开始投档。`
+  if (logs.length && logs.every((l) => l.reason_code === 'QUOTA_FULL')) {
+    const last = volunteers.at(-1).batch
+    return '轮到已填报的志愿时，名额均已用完。' + (last < 4 ? `第 ${last} 批之后没有填报志愿。` : '')
+  }
+  return [...new Set(logs.map((l) => l.reason_code && reasonText(l.reason_code)).filter(Boolean))].join('、') || '没有找到这些志愿的投档记录。'
+})
 
 const allPlanOptions = computed(() =>
   allPlansCache.value.map((p) => ({
@@ -459,8 +555,8 @@ function renderCharts(scoreDist, batchSum, rp) {
       markLines.push({
         xAxis: 0,
         name: `G1 (${rp.line_g1})`,
-        lineStyle: { color: '#1E40AF', type: 'dashed', width: 1.5 },
-        label: { formatter: `G1 ≥${rp.line_g1}`, position: 'insideEndTop', color: '#1E40AF', fontSize: 11 }
+        lineStyle: { color: '#2359ca', type: 'dashed', width: 1.5 },
+        label: { formatter: `G1 ≥${rp.line_g1}`, position: 'end', distance: 6, color: '#2359ca', fontSize: 11 }
       })
     }
     if (scoreDist.length > 1 && rp?.line_min !== undefined) {
@@ -468,15 +564,15 @@ function renderCharts(scoreDist, batchSum, rp) {
         xAxis: scoreDist.length - 1,
         name: `L (${rp.line_min})`,
         lineStyle: { color: '#DC2626', type: 'dashed', width: 1.5 },
-        label: { formatter: `低于 L (${rp.line_min})`, position: 'insideEndTop', color: '#DC2626', fontSize: 11 }
+        label: { formatter: `低于 L (${rp.line_min})`, position: 'end', distance: 6, color: '#DC2626', fontSize: 11 }
       })
     }
 
     scoreChart.setOption({
       tooltip: { trigger: 'axis' },
       legend: { data: ['分段总人数', '已录取人数'], top: 0 },
-      grid: { left: 40, right: 20, top: 44, bottom: 64 },
-      xAxis: { type: 'category', data: scoreDist.map((d) => d.band), axisLabel: { fontSize: 11, interval: 0, rotate: 20 } },
+      grid: { left: 56, right: 24, top: 56, bottom: 72 },
+      xAxis: { type: 'category', data: scoreDist.map((d) => d.band), axisLabel: { fontSize: 11, hideOverlap: true, rotate: 28 } },
       yAxis: { type: 'value', minInterval: 1 },
       series: [
         {
@@ -494,7 +590,7 @@ function renderCharts(scoreDist, batchSum, rp) {
           name: '已录取人数',
           type: 'bar',
           data: scoreDist.map((d) => d.admitted),
-          itemStyle: { color: '#1E40AF', borderRadius: [4, 4, 0, 0] }
+          itemStyle: { color: '#2359ca', borderRadius: [4, 4, 0, 0] }
         }
       ]
     })
@@ -512,21 +608,49 @@ function renderCharts(scoreDist, batchSum, rp) {
       ],
       series: [
         { name: '有效名额', type: 'bar', data: batchSum.map((b) => b.effective), itemStyle: { color: '#CBD5E1', borderRadius: [4, 4, 0, 0] } },
-        { name: '已录取', type: 'bar', data: batchSum.map((b) => b.admitted), itemStyle: { color: '#1E40AF', borderRadius: [4, 4, 0, 0] } },
+        { name: '已录取', type: 'bar', data: batchSum.map((b) => b.admitted), itemStyle: { color: '#2359ca', borderRadius: [4, 4, 0, 0] } },
         { name: '完成率(%)', type: 'line', yAxisIndex: 1, data: batchSum.map((b) => b.rate), itemStyle: { color: '#D97706' } }
       ]
     })
   }
 }
 
-async function loadPlans() {
-  if (!selectedRunId.value) return
-  const res = await api.getPlanResults(selectedRunId.value, { batch: planBatchFilter.value || undefined })
-  planStats.value = res.items || []
+function clearSearch() {
+  searchRequest++
+  searching.value = false
+  matches.value = null
+  searchMessage.value = ''
+}
+
+async function findCandidate() {
+  const keyword = searchTerm.value.trim()
+  clearSearch()
+  if (!keyword) {
+    searchMessage.value = '请输入姓名或考生号，也可以直接选择下方考生。'
+    return
+  }
+  const request = searchRequest
+  searching.value = true
+  try {
+    const { items, total } = await api.getCandidateResults(selectedRunId.value, { keyword, page: 1, page_size: 6 })
+    if (request !== searchRequest) return
+    if (total === 1) {
+      openTrace(items[0])
+      return
+    }
+    matches.value = items || []
+    if (!total) searchMessage.value = '本次模拟没有匹配的考生，请检查姓名或考生号。'
+    if (total > items.length) searchMessage.value = `共 ${total} 人，显示前 ${items.length} 人。可输入完整考生号。`
+  } catch {
+    if (request === searchRequest) searchMessage.value = '查询失败，请重试。'
+  } finally {
+    if (request === searchRequest) searching.value = false
+  }
 }
 
 async function loadCandidates() {
   if (!selectedRunId.value) return
+  const request = ++listRequest
   loadingCands.value = true
   try {
     const params = {
@@ -538,17 +662,25 @@ async function loadCandidates() {
       page_size: candPageSize.value
     }
     if (candPlanFilter.value) {
-      const [scope, refId] = candPlanFilter.value.split(':')
-      params.plan_scope = scope
-      params.ref_plan_id = Number(refId)
+      const matched = allPlansCache.value.find((p) => `${p.plan_scope}:${p.ref_plan_id}` === candPlanFilter.value)
+      if (matched) {
+        params.plan_scope = matched.plan_scope
+        params.ref_plan_id = matched.ref_plan_id
+        params.plan_id = matched.plan_id ?? matched.ref_plan_id
+        if (matched.junior_id != null) params.plan_junior_id = matched.junior_id
+      }
     }
     const res = await api.getCandidateResults(selectedRunId.value, params)
+    if (request !== listRequest) return
     candidateRows.value = res.items || []
     candTotal.value = res.total ?? candidateRows.value.length
   } catch (err) {
-    loadError.value = err.message || '加载考生结果失败'
+    if (request !== listRequest) return
+    candidateRows.value = []
+    candTotal.value = 0
+    ElMessage.error(err.message || '加载考生结果失败')
   } finally {
-    loadingCands.value = false
+    if (request === listRequest) loadingCands.value = false
   }
 }
 
@@ -557,102 +689,148 @@ function handleCandFilterChange() {
   loadCandidates()
 }
 
-function handleCandPageSizeChange() {
+function clearFilters() {
+  candKeyword.value = ''
+  candSchoolFilter.value = null
+  candJuniorFilter.value = null
+  candBatchFilter.value = null
+  candPlanFilter.value = ''
   candPage.value = 1
-  loadCandidates()
 }
 
 function resetCandFilters() {
-  candKeyword.value = ''
-  candSchoolFilter.value = null
-  candJuniorFilter.value = null
-  candBatchFilter.value = null
-  candPlanFilter.value = ''
-  candPage.value = 1
+  clearFilters()
   loadCandidates()
 }
 
-function drillToSchool(schoolId) {
-  candKeyword.value = ''
-  candSchoolFilter.value = schoolId
-  candJuniorFilter.value = null
-  candBatchFilter.value = null
-  candPlanFilter.value = ''
-  candPage.value = 1
+function drillTo({ school_id, junior_id, batch, plan_scope, ref_plan_id }) {
+  clearFilters()
+  candSchoolFilter.value = school_id || null
+  candJuniorFilter.value = junior_id || null
+  candBatchFilter.value = batch || null
+  if (ref_plan_id != null) candPlanFilter.value = `${plan_scope}:${ref_plan_id}`
   activeView.value = 'candidates'
   loadCandidates()
 }
 
-function drillToPlan(planRow) {
-  candKeyword.value = ''
-  candSchoolFilter.value = planRow.school_id
-  candJuniorFilter.value = planRow.junior_id || null
-  candBatchFilter.value = planRow.batch
-  candPlanFilter.value = `${planRow.plan_scope}:${planRow.ref_plan_id}`
-  candPage.value = 1
-  activeView.value = 'candidates'
-  loadCandidates()
+function openTrace(row) {
+  router.replace({ path: '/results', query: { run: String(selectedRunId.value), candidate: String(row.id) } })
 }
 
-function drillToJunior(juniorId) {
-  candKeyword.value = ''
-  candSchoolFilter.value = null
-  candJuniorFilter.value = juniorId
-  candBatchFilter.value = null
-  candPlanFilter.value = ''
-  candPage.value = 1
-  activeView.value = 'candidates'
-  loadCandidates()
-}
-
-async function handleRunChange() {
-  candPage.value = 1
-  candPlanFilter.value = ''
-  appStore.setActiveRun(selectedRunId.value)
-  await loadAll()
-}
-
-async function loadAll() {
-  if (!selectedRunId.value) return
-  loading.value = true
-  loadError.value = ''
-  try {
-    const [stats, schoolsRes, schoolStatRes, juniorStatRes, allPlanRes] = await Promise.all([
-      api.getStats(selectedRunId.value),
-      api.listEntities('schools', { page: 1, page_size: 500 }),
-      api.getSchoolResults(selectedRunId.value),
-      api.getJuniorResults(selectedRunId.value),
-      api.getPlanResults(selectedRunId.value)
-    ])
-    runRuleParams.value = stats.rule_params || null
-    overview.value = stats.overview || overview.value
-    inversions.value = stats.inversions || []
-    schoolStats.value = schoolStatRes.items || []
-    juniorStats.value = juniorStatRes.items || []
-    allPlansCache.value = allPlanRes.items || []
-    const allS = schoolsRes.items || []
-    highSchools.value = allS.filter((s) => s.type === 'HIGH')
-    juniorSchools.value = allS.filter((s) => s.type === 'JUNIOR')
-
-    await Promise.all([loadPlans(), loadCandidates()])
-    await nextTick()
-    renderCharts(stats.score_distribution || [], stats.batch_summary || [], runRuleParams.value)
-  } catch (err) {
-    loadError.value = err.message || '加载统计看板失败'
-  } finally {
-    loading.value = false
+function closeTrace() {
+  if (route.path === '/results' && route.query.candidate !== undefined) {
+    router.replace({ path: '/results', query: { run: selectedRunId.value } })
   }
 }
 
-async function openTrace(row) {
-  drawerVisible.value = true
+function validId(value) {
+  return typeof value === 'string' && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))
+}
+
+async function loadTrace() {
+  const request = ++traceRequest
+  const candidate = route.query.candidate
+  drawerVisible.value = candidate !== undefined
+  traceData.value = null
+  traceError.value = ''
+  loadingTrace.value = false
+  if (!drawerVisible.value) return
+  if (!validId(candidate)) {
+    traceError.value = '考生编号无效，请重新查找。'
+    return
+  }
   loadingTrace.value = true
   try {
-    traceData.value = await api.getCandidateTrace(selectedRunId.value, row.id)
+    const trace = await api.getCandidateTrace(selectedRunId.value, Number(candidate))
+    if (request !== traceRequest) return
+    if (trace.candidate?.id !== Number(candidate)) {
+      traceError.value = '本次模拟没有这名考生，请重新查找。'
+      return
+    }
+    traceData.value = trace
   } catch {
-    traceData.value = null
+    if (request === traceRequest) traceError.value = '无法读取该考生的投档记录，请重新查找。'
   } finally {
-    loadingTrace.value = false
+    if (request === traceRequest) loadingTrace.value = false
+  }
+}
+
+function selectRecord(run) {
+  router.replace({ path: '/results', query: { run } })
+}
+
+function disposeCharts() {
+  scoreChart?.dispose()
+  batchChart?.dispose()
+  scoreChart = null
+  batchChart = null
+}
+
+async function initPage() {
+  const request = ++pageRequest
+  traceRequest++
+  listRequest++
+  drawerVisible.value = false
+  selectedRunId.value = null
+  ready.value = false
+  loading.value = true
+  disposeCharts()
+  clearFilters()
+  clearSearch()
+  searchTerm.value = ''
+  planBatchFilter.value = null
+  loadError.value = ''
+  try {
+    await appStore.refreshRuns()
+    if (request !== pageRequest) return
+    const { run, candidate } = route.query
+    if ((run !== undefined || candidate !== undefined) && !validId(run)) {
+      loadError.value = '链接缺少有效的模拟编号，请重新选择记录。'
+      return
+    }
+    const id = run ? Number(run) : appStore.activeRunId
+    if (!id) return
+    const record = appStore.runs.find((r) => r.id === id)
+    if (!record) {
+      loadError.value = '这次模拟已失效或不在当前数据源中，请重新选择记录。'
+      return
+    }
+    selectedRunId.value = id
+    if (!runSucceeded(record)) {
+      loadError.value = record.status === 'FAILED' ? '本次模拟校验失败，请检查规则后重新模拟。' : '本次模拟尚未完成，请稍后刷新。'
+      return
+    }
+    appStore.setActiveRun(id)
+    const [stats, schools, juniors, plans] = await Promise.all([
+      api.getStats(id),
+      fetchAllPages((p) => api.getSchoolResults(id, p)),
+      fetchAllPages((p) => api.getJuniorResults(id, p)),
+      fetchAllPages((p) => api.getPlanResults(id, p))
+    ])
+    if (request !== pageRequest) return
+    runRuleParams.value = stats.rule_params || record.rule_params
+    overview.value = stats.overview
+    inversions.value = stats.inversions || []
+    schoolStats.value = schools
+    juniorStats.value = juniors
+    allPlansCache.value = plans
+    highSchools.value = schoolStats.value.map((s) => ({ id: s.school_id, name: s.school_name }))
+    juniorSchools.value = juniorStats.value.map((s) => ({ id: s.junior_id, name: s.junior_name }))
+    await loadCandidates()
+    if (request !== pageRequest) return
+    examples.value = candidateRows.value.slice().sort((a, b) => Number(a.admitted) - Number(b.admitted)).slice(0, 3)
+    ready.value = true
+    loading.value = false
+    await nextTick()
+    if (request !== pageRequest) return
+    renderCharts(stats.score_distribution || [], stats.batch_summary || [], runRuleParams.value)
+    await loadTrace()
+  } catch (err) {
+    if (request !== pageRequest) return
+    loadError.value = err.message || '读取模拟结果失败，请重试。'
+    ready.value = false
+  } finally {
+    if (request === pageRequest) loading.value = false
   }
 }
 
@@ -663,7 +841,7 @@ async function handleExport(format) {
     const isCsv = (blob.type || '').includes('csv')
     const actualExt = isCsv ? 'csv' : format
     if (format === 'xlsx' && isCsv) {
-      ElMessage.warning('Mock 模式仅支持导出 CSV，已自动保存为 .csv 文件')
+      ElMessage.warning('本地演示仅支持 CSV，已保存为 .csv 文件')
     }
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -672,50 +850,171 @@ async function handleExport(format) {
     a.click()
     URL.revokeObjectURL(url)
   } catch {
-    // 错误已提示
-  }
-}
-
-async function initPage() {
-  await appStore.refreshRuns()
-  selectedRunId.value = appStore.activeRunId || appStore.runs[0]?.id || null
-  if (selectedRunId.value) {
-    await loadAll()
+    ElMessage.error('导出失败，请重试。')
   }
 }
 
 watch(
-  () => appStore.mockMode,
-  () => {
-    resetCandFilters()
-    initPage()
+  [() => route.query.run, () => route.query.candidate],
+  ([run]) => {
+    if (route.path !== '/results') return
+    if (ready.value && run === String(selectedRunId.value)) loadTrace()
+    else initPage()
   }
 )
 
-onMounted(async () => {
-  await initPage()
+watch(() => appStore.mockMode, () => {
+  if (route.query.run !== undefined || route.query.candidate !== undefined) {
+    router.replace({ path: '/results' })
+  } else {
+    initPage()
+  }
+})
+
+onMounted(() => {
   window.addEventListener('resize', handleResize)
+  initPage()
 })
 
 onBeforeUnmount(() => {
+  pageRequest++
+  searchRequest++
+  listRequest++
+  traceRequest++
   window.removeEventListener('resize', handleResize)
-  scoreChart?.dispose()
-  batchChart?.dispose()
+  disposeCharts()
 })
 </script>
 
 <style scoped>
+.page-header {
+  align-items: center;
+}
+
+.record-select {
+  width: 195px;
+}
+
+.lookup {
+  display: grid;
+  grid-template-columns: minmax(250px, 1fr) minmax(360px, 1.15fr);
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-5);
+  background: linear-gradient(110deg, var(--color-accent-soft), white 68%);
+}
+
+.partial-run {
+  grid-column: 1 / -1;
+  font-size: 0.875rem;
+}
+
+.search-note,
+.outcome-note,
+.timeline p {
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  color: var(--color-text-secondary);
+}
+
+.lookup a {
+  color: var(--color-accent);
+  text-underline-offset: 3px;
+}
+
+.lookup form,
+.suggestions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.suggestions {
+  flex-wrap: wrap;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.suggestions button {
+  padding: 4px 8px;
+  font: inherit;
+  background: white;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  color: var(--color-accent);
+  cursor: pointer;
+}
+
+.suggestions button:hover {
+  border-color: var(--color-accent);
+}
+
+.outcome {
+  font-size: 1.0625rem;
+  margin: 16px 0 0;
+  color: var(--color-status-warning);
+}
+
+.outcome.is-admitted {
+  color: var(--color-status-success);
+}
+
+.outcome-note {
+  margin-bottom: var(--space-3);
+}
+
+.timeline {
+  padding: 0 0 0 6px;
+  font-size: 0.875rem;
+  list-style: none;
+}
+
+.timeline li {
+  padding: 0 0 16px 18px;
+  border-left: 2px solid var(--color-border);
+  position: relative;
+}
+
+.timeline li:last-child {
+  padding-bottom: 0;
+  border-color: transparent;
+}
+
+.timeline li::before {
+  position: absolute;
+  content: "";
+  width: 10px;
+  height: 10px;
+  top: 5px;
+  left: -6px;
+  background: var(--color-accent);
+  border-radius: 50%;
+}
+
+.timeline .admitted::before {
+  background: var(--color-status-success);
+}
+
+.timeline p {
+  margin: 4px 0;
+}
+
+.timeline .trace-meta {
+  font-size: 0.8125rem;
+}
+
+
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
   gap: var(--space-4);
 }
 
 .kpi-card {
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
   padding: var(--space-4) var(--space-5);
   display: flex;
   flex-direction: column;
@@ -770,11 +1069,6 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
 }
 
-.note-text {
-  font-size: 0.8125rem;
-  color: var(--color-text-muted);
-}
-
 .muted-text {
   color: var(--color-text-muted);
 }
@@ -799,8 +1093,8 @@ onBeforeUnmount(() => {
 
 .trace-header {
   padding: var(--space-4);
-  background: var(--color-bg-subtle);
-  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  border-radius: var(--radius-lg);
   margin-bottom: var(--space-4);
 }
 
@@ -816,8 +1110,55 @@ onBeforeUnmount(() => {
 }
 
 .drawer-sub {
-  margin: var(--space-4) 0 var(--space-2);
+  margin: var(--space-5) 0 var(--space-3);
   font-size: 0.9375rem;
   font-weight: 600;
+}
+
+@media (max-width: 800px) {
+  .lookup {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
+  }
+  .kpi-card {
+    padding: 14px;
+  }
+  .kpi-value {
+    font-size: 1.5rem;
+  }
+  .pagination-row :deep(.el-pagination) {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+}
+
+@media (max-width: 540px) {
+  .surface-card {
+    padding: 14px;
+  }
+  .toolbar-actions,
+  .record-select {
+    width: 100%;
+  }
+  .toolbar-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .toolbar-actions .record-select {
+    grid-column: 1 / -1;
+  }
+  .toolbar-actions > .el-dropdown {
+    grid-column: 2;
+  }
+  .pagination-row :deep(.el-pagination__sizes) {
+    width: 100%;
+  }
+  .chart-canvas {
+    height: 260px;
+  }
 }
 </style>
