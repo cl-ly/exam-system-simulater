@@ -29,7 +29,7 @@
 - 命令：`python -X utf8 -m pytest backend/tests -q`（在仓库根目录执行）
 - 实际结果：**111 passed**
 - 明细：核心引擎 `test_engine_golden.py` 37 项 + `test_invariants.py` 19 项 + `test_cases_ab.py` 4 项；成员 1 新增 `test_plan_split.py` 19 项、`test_engine_guards.py` 16 项；其余为 API/迁移/快照/CRUD 集成测试
-- 前端：`frontend/tests/admission.test.js` 12 项（node:test）
+- 前端：21 项（node:test）——adapter.test.js 7 + admission.test.js 13 + workspace.test.js 1
 - 依赖：Python 3.11+、pytest（`backend/requirements-dev.txt`）
 
 ## 4. 尚待其他成员 / 统稿阶段
@@ -37,9 +37,9 @@
 | 项 | 责任方 | 备注 |
 |---|---|---|
 | 复核接管 engine 并补齐 `docs/rules.md` | 成员 1 | ✅ 已完成；`golden_crosscheck.md` 待成员 3 复核 T14 增补断言，复核并合入后补打 `golden-frozen` 标签 |
-| `models/`、`api/`、`services/` 实现 | 成员 2 | ✅ 已完成（PR #7、#9） |
+| `models/`、`api/`、`services/` 实现 | 成员 2 | ⚠️ 已有实现（PR #7、#9），但仍有待修后端问题（Issue #14 §3）、`data_io/` 未接入 → 暂不标为已完成 |
 | `data_io/` 导入、导出、压测与全异常脏数据样例 | 成员 4 | T11 现用 10 条自建脏数据；待接入 |
-| 4 页界面截图 | 统稿 | 设计报告已写页面说明，截图待补 |
+| 界面截图 | 统稿 | 已补 8 张 `docs/screenshots/*.png`（home、data、run_params、run_snapshot、results、results_trace、compare、cases） |
 | 按课程报告模板终稿（封面、分工表、六章） | 统稿 | 本版设计报告已按模板改为封面 + 分工表 + 六章结构 |
 
 ## 5. 文件清单（成员 3 相关）
