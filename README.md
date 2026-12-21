@@ -79,18 +79,19 @@ npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
-后端（Windows 默认编码可直接运行，`126 passed, 4 deselected`）：
+后端（Windows 默认编码可直接运行，`141 passed, 5 deselected`）：
 
 ```sh
 cd backend
 python -m pytest -q
-# 大规模压测（4 项单独执行）
-python -X utf8 -m pytest tests/test_scale_perf.py -m perf -q -s
+# 大规模与并发分页压测（5 项单独执行）
+python -X utf8 -m pytest tests/test_scale_perf.py tests/test_concurrent_pages.py -m perf -q -s
 ```
 
 SQLite WAL 实测基线（详见 [压测报告](docs/data_perf_report.md) 与 [原始数据](data/perf_results.json)）：
 - `3000` 考生（计划 `2850`）：生成 `0.0115s` / 哈希 `0.0218s` / 入库 `0.3571s` / 引擎投档 `0.0926s`（录取 `2664`）
 - `150000` 考生（计划 `142500`）：生成 `0.5666s` / 哈希 `1.0506s`
+- `150000` 合成结果分页（8 客户端 100 请求）：`p50=48.1ms` / `p95=62.8ms` / `max=68.1ms`
 
 ## 已知边界
 
@@ -101,7 +102,7 @@ SQLite WAL 实测基线（详见 [压测报告](docs/data_perf_report.md) 与 [�
 
 - [规则说明](docs/rules.md) · [数据库 ER（12 表）](docs/database_er.md) · [OpenAPI 契约](docs/openapi.json)
 - [16 人黄金集](backend/tests/golden/small_dataset.json) · [可导入演示集](data/demo/README.md) · [逐轮推演](docs/manual_dry_run.md) · [预期对照](docs/test_comparison.md)
-- [设计报告](docs/design_report.md) · [演示脚本](docs/demo_script.md) · [压测报告](docs/data_perf_report.md) · [提交清单](docs/submission_checklist.md)
+- [设计报告](docs/design_report.md)（[Word 脱敏版](docs/design_report.docx)） · [演示脚本](docs/demo_script.md) · [压测报告](docs/data_perf_report.md) · [提交清单](docs/submission_checklist.md)
 - 黄金基准标签：`golden-frozen`（`7a925fd`）。
 
 功能开发走 `feat/<模块>` 分支提 PR 合入 `dev`，验证后由 `dev` 向 `main` 提 PR。
