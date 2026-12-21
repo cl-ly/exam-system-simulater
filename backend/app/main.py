@@ -1,13 +1,16 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from threading import Lock
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.orm import sessionmaker
 
 from app.api.router import api_router
 from app.core.config import Settings, get_settings
-from app.db.session import init_db_engine
+from app.db.session import build_engine
 from app.services.exceptions import DomainError, DomainValidationError
 
 
@@ -16,8 +19,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        init_db_engine(cfg)
-        yield
+        cfg.ensure_runtime_dirs()
+        engine = build_engine(cfg.database_url, echo=cfg.sql_echo)
+        _app.state.db_engine = engine
+        _app.state.sessions = sessionmaker(engine, autoflush=False, expire_on_commit=False)
+        _app.state.writer = Lock()
+        _app.state.analysis_slots = asyncio.BoundedSemaphore(cfg.analysis_concurrency)
+        _app.state.analysis_pending = 0
+        try:
+            yield
+        finally:
+            engine.dispose()
 
     app = FastAPI(
         title=cfg.app_name,

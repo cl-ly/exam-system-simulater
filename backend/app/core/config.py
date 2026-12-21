@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +19,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/admission.db"
     snapshot_dir: str = "./snapshots"
     sql_echo: bool = False
+    analysis_concurrency: int = Field(default=2, ge=1, le=8)
 
     default_year: int = 2026
     max_total_score: int = 810

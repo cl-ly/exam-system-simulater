@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
+from app.api.concurrency import guard_analysis
 from app.api.deps import get_db
 from app.schemas.common import PaginatedResponse
 from app.schemas.plan import PlanCategory
@@ -51,6 +52,7 @@ def query_candidates(
 
 @router.get(
     "/candidates/{candidate_id}",
+    dependencies=[Depends(guard_analysis)],
     response_model=CandidateRunDetailOut,
     summary="四维查询-按考生查询逐志愿轨迹与原因码",
 )
@@ -62,6 +64,7 @@ def query_candidate_detail(
 
 @router.get(
     "/plans",
+    dependencies=[Depends(guard_analysis)],
     response_model=PaginatedResponse[PlanRunStatOut],
     summary="四维查询-按计划查询余额、最低分与末位考生",
 )
@@ -87,6 +90,7 @@ def query_plans(
 
 @router.get(
     "/plans/{plan_id}",
+    dependencies=[Depends(guard_analysis)],
     response_model=PlanRunDetailOut,
     summary="四维查询-单计划详情（含录取名单、初中分配子池与结转流水）",
 )
@@ -96,6 +100,7 @@ def query_plan_detail(run_id: int, plan_id: int, db: Session = Depends(get_db)) 
 
 @router.get(
     "/high-schools",
+    dependencies=[Depends(guard_analysis)],
     response_model=list[HighSchoolRunSummaryOut],
     summary="四维查询-按高中查询总体与分批统计",
 )
@@ -112,6 +117,7 @@ def query_high_schools(
 
 @router.get(
     "/high-schools/{school_id}",
+    dependencies=[Depends(guard_analysis)],
     response_model=HighSchoolRunDetailOut,
     summary="四维查询-单高中录取明细与结转流水",
 )
@@ -126,6 +132,7 @@ def query_high_school_detail(
 
 @router.get(
     "/junior-schools",
+    dependencies=[Depends(guard_analysis)],
     response_model=list[JuniorSchoolRunSummaryOut],
     summary="四维查询-按初中查询生源去向与名额分配完成情况",
 )
@@ -139,6 +146,7 @@ def query_junior_schools(
 
 @router.get(
     "/junior-schools/{school_id}",
+    dependencies=[Depends(guard_analysis)],
     response_model=JuniorSchoolRunDetailOut,
     summary="四维查询-单初中生源录取明细与各高中指标完成明细",
 )
@@ -156,6 +164,7 @@ def query_junior_school_detail(
 
 @router.get(
     "/stats",
+    dependencies=[Depends(guard_analysis)],
     response_model=RunStatsOut,
     summary="统计总览（总体、分数分布、分批、分校与分计划最低分/末位考生）",
 )

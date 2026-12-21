@@ -3,6 +3,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
+from app.api.concurrency import guard_analysis
 from app.api.deps import get_app_settings, get_db, get_engine_runner
 from app.core.config import Settings
 from app.services.engine_port import EngineRunner
@@ -69,17 +70,17 @@ def list_runs(
     )
 
 
-@router.get("/{run_id}", response_model=RunDetailOut, summary="获取单次运行详情（只读）")
+@router.get("/{run_id}", dependencies=[Depends(guard_analysis)], response_model=RunDetailOut, summary="获取单次运行详情（只读）")
 def get_run(run_id: int, db: Session = Depends(get_db)) -> RunDetailOut:
     return run_service.get_run_detail(db, run_id)
 
 
-@router.get("/{run_id}/snapshot", response_model=dict[str, Any], summary="读取该次运行的冻结快照")
+@router.get("/{run_id}/snapshot", dependencies=[Depends(guard_analysis)], response_model=dict[str, Any], summary="读取该次运行的冻结快照")
 def get_run_snapshot(run_id: int, db: Session = Depends(get_db)) -> dict[str, Any]:
     return run_service.get_run_snapshot_content(db, run_id)
 
 
-@router.get("/{run_id}/admissions", response_model=PaginatedResponse[AdmissionOut], summary="分页查询录取名单")
+@router.get("/{run_id}/admissions", dependencies=[Depends(guard_analysis)], response_model=PaginatedResponse[AdmissionOut], summary="分页查询录取名单")
 def list_run_admissions(
     run_id: int,
     batch: int | None = Query(default=None, ge=1, le=4),
@@ -102,7 +103,7 @@ def list_run_admissions(
     )
 
 
-@router.get("/{run_id}/logs", response_model=PaginatedResponse[AdmissionLogOut], summary="分页查询投档日志")
+@router.get("/{run_id}/logs", dependencies=[Depends(guard_analysis)], response_model=PaginatedResponse[AdmissionLogOut], summary="分页查询投档日志")
 def list_run_logs(
     run_id: int,
     candidate_id: int | None = Query(default=None),
@@ -127,7 +128,7 @@ def list_run_logs(
     )
 
 
-@router.get("/{run_id}/transfers", response_model=list[TransferLogOut], summary="查询余额结转流水")
+@router.get("/{run_id}/transfers", dependencies=[Depends(guard_analysis)], response_model=list[TransferLogOut], summary="查询余额结转流水")
 def list_run_transfers(
     run_id: int,
     school_id: int | None = Query(default=None),

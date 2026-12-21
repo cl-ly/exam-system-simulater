@@ -1,4 +1,5 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from app.api.concurrency import guard_write, guard_analysis
 
 from app.api import (
     candidates,
@@ -14,7 +15,7 @@ from app.api import (
     volunteers,
 )
 
-api_router = APIRouter()
+api_router = APIRouter(dependencies=[Depends(guard_write)])
 api_router.include_router(health.router)
 api_router.include_router(schools.router)
 api_router.include_router(candidates.router)
@@ -37,4 +38,5 @@ for path, handler in [
     ('/results/{run_id}/candidates', queries.query_candidates),
     ('/results/{run_id}/candidate/{candidate_id}', queries.query_candidate_detail),
 ]:
-    api_router.add_api_route(path, handler, methods=['GET'], tags=['results'])
+    limits = [] if handler is queries.query_candidates else [Depends(guard_analysis)]
+    api_router.add_api_route(path, handler, methods=['GET'], tags=['results'], dependencies=limits)

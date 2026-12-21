@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy.orm import Session
 
+from app.api.concurrency import guard_analysis
 from app.api.deps import get_db
 from app.data_io import service
 from app.data_io.exporter import build_export
@@ -62,7 +63,7 @@ def download_template(
 
 
 @router.post("/import", response_model=None, summary="导入基础数据（逐行校验）")
-async def import_data(
+def import_data(
     entity: str = Form(...),
     file: UploadFile | None = File(default=None),
     year: int = Form(default=2026),
@@ -77,7 +78,7 @@ async def import_data(
 
     if file is None:
         return _error_response([ImportIssue(row=0, field="file", code="MISSING_FILE", message="请选择非空文件")])
-    content = await file.read()
+    content = file.file.read()
     try:
         parsed = parse_import(entity, file.filename or "", content, dataset)
     except ValueError as exc:
@@ -113,7 +114,7 @@ def generate_data(
     )
 
 
-@router.get("/inversion/{run_id}", response_model=InversionSummary, summary="名额分配倒挂分析")
+@router.get("/inversion/{run_id}", dependencies=[Depends(guard_analysis)], response_model=InversionSummary, summary="名额分配倒挂分析")
 def inversion(run_id: int, db: Session = Depends(get_db)) -> InversionSummary:
     return InversionSummary.model_validate(service.inversion_analysis(db, run_id))
 
@@ -121,7 +122,7 @@ def inversion(run_id: int, db: Session = Depends(get_db)) -> InversionSummary:
 export_router = APIRouter(tags=["export"])
 
 
-@export_router.get("/export/{run_id}", summary="导出运行结果（xlsx/csv）")
+@export_router.get("/export/{run_id}", dependencies=[Depends(guard_analysis)], summary="导出运行结果（xlsx/csv）")
 def export_run(
     run_id: int,
     format: str = Query(default="xlsx"),

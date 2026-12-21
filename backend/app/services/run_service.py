@@ -243,6 +243,8 @@ def create_and_execute_run(
             raise DomainValidationError("运行前校验未通过", issues=validation.errors)
         data_version = compute_data_version(dataset)
 
+    # The dataset is detached; return the connection during CPU-bound execution.
+    db.rollback()
     # Validate and execute before allocating a run ID or writing any files.
     output = engine_runner(EngineInput(
         dataset=dataset, rule_params=EngineRuleParams(**rule_params_in.model_dump()),
@@ -268,7 +270,7 @@ def create_and_execute_run(
         raise
 
     db.refresh(run)
-    return get_run_detail(db, run.id)
+    return get_run_detail(db, run.id, dataset=dataset)
 
 
 def list_runs(
@@ -316,9 +318,10 @@ def get_run_or_404(db: Session, run_id: int) -> Run:
     return run
 
 
-def get_run_detail(db: Session, run_id: int) -> RunDetailOut:
+def get_run_detail(db: Session, run_id: int, *, dataset: SnapshotDataset | None = None) -> RunDetailOut:
     run = get_run_or_404(db, run_id)
-    dataset, _, _ = load_snapshot(run.snapshot_path)
+    if dataset is None:
+        dataset, _, _ = load_snapshot(run.snapshot_path)
     total_candidates = len(dataset.candidates)
     admitted_candidates = db.scalar(select(func.count(Admission.id)).where(Admission.run_id == run_id)) or 0
     total_initial_quota = (
