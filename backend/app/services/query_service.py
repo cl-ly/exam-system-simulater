@@ -41,8 +41,6 @@ def _rate(num: int, denom: int) -> float:
 def compute_admission_metrics(
     admissions: list[dict[str, Any]],
     cand_map: dict[int, dict[str, Any]],
-    *,
-    by_plan_order: bool = True,
 ) -> tuple[int | None, int | None, LastAdmittedOrNone]:
     if not admissions:
         return NO_ADMISSION_LABEL, NO_ADMISSION_LABEL, NO_ADMISSION_LABEL
@@ -52,10 +50,9 @@ def compute_admission_metrics(
         a["candidate_tie_rank"] for a in admissions if a["candidate_score"] == min_score
     )
 
-    if by_plan_order:
-        last_adm = max(admissions, key=lambda a: (a["plan_admit_order"], a["admit_order"]))
-    else:
-        last_adm = max(admissions, key=lambda a: a["admit_order"])
+    # Second-batch plan_admit_order restarts for each junior allocation.
+    # Only the global ledger sequence is comparable across allocations.
+    last_adm = max(admissions, key=lambda a: a["admit_order"])
 
     cand = cand_map.get(last_adm["candidate_id"], {})
     last_out = LastAdmittedOut(
@@ -182,7 +179,7 @@ def _build_plan_stats_from_data(
         if plan["batch"] == 2 and not p_states and (plan["school_id"], 3) in {(p["school_id"], p["batch"]) for p in dataset.plans}:
             initial_q = remain_q = 0
         effective_q = initial_q + in_q
-        min_score, min_tie, last_adm = compute_admission_metrics(p_adms, cand_map, by_plan_order=True)
+        min_score, min_tie, last_adm = compute_admission_metrics(p_adms, cand_map)
 
         junior_allocs: list[PlanJuniorAllocationStatOut] = []
         if plan["batch"] == 2:
@@ -193,7 +190,7 @@ def _build_plan_stats_from_data(
                 jid = st["junior_id"]
                 js = school_map.get(jid, {})
                 j_adms = adms_by_plan_junior.get((pid, jid), [])
-                j_min, j_min_tie, j_last = compute_admission_metrics(j_adms, cand_map, by_plan_order=True)
+                j_min, j_min_tie, j_last = compute_admission_metrics(j_adms, cand_map)
                 junior_allocs.append(
                     PlanJuniorAllocationStatOut(
                         quota_allocation_id=st.get("quota_allocation_id"),
@@ -507,7 +504,7 @@ def query_run_plan_detail(db: Session, run_id: int, plan_id: int) -> PlanRunDeta
 
     plan_adms = sorted(
         [a for a in adm_rows if a.plan_id == plan_id],
-        key=lambda x: (x.plan_admit_order, x.admit_order),
+        key=lambda x: x.admit_order,
     )
     transfers = db.scalars(
         select(TransferLog).where(
@@ -555,7 +552,7 @@ def _build_high_school_summaries(
         effective_q = init_q + in_q - out_q
         adm_cnt = sum(p.admitted_count for p in s_plans)
         rem_q = sum(p.remaining_quota for p in s_plans)
-        min_score, _, last_adm = compute_admission_metrics(s_adms, cand_map, by_plan_order=False)
+        min_score, _, last_adm = compute_admission_metrics(s_adms, cand_map)
 
         summaries.append(
             HighSchoolRunSummaryOut(
@@ -719,7 +716,7 @@ def query_run_junior_school_detail(
     ):
         hs = school_map.get(st["school_id"], {})
         adms = b2_adms_by_plan.get(st["plan_id"], [])
-        min_score, _, last_adm = compute_admission_metrics(adms, cand_map, by_plan_order=True)
+        min_score, _, last_adm = compute_admission_metrics(adms, cand_map)
         quota_stats.append(
             JuniorSchoolQuotaStatOut(
                 plan_id=st["plan_id"],
@@ -850,7 +847,7 @@ def get_run_stats(db: Session, run_id: int) -> RunStatsOut:
         b_eff = b_init + b_in
         b_adm = sum(p.admitted_count for p in b_plans)
         b_rem = sum(p.remaining_quota for p in b_plans)
-        min_score, _, last_adm = compute_admission_metrics(b_adms, cand_map, by_plan_order=False)
+        min_score, _, last_adm = compute_admission_metrics(b_adms, cand_map)
         by_batch.append(
             BatchStatOut(
                 batch=b,

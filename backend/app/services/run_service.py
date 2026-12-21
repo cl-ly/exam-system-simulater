@@ -39,6 +39,7 @@ from app.services.snapshot_service import (
     save_snapshot,
 )
 from app.services.validation_service import validate_dataset
+from app.services.team_engine import engine_issues
 
 
 def validate_before_run(db: Session, req: ValidateRequest, settings: Settings) -> ValidateResponse:
@@ -54,7 +55,11 @@ def validate_before_run(db: Session, req: ValidateRequest, settings: Settings) -
         )
     else:
         dataset = load_dataset_from_db(db, req.year)
-    return validate_dataset(dataset, req.rule_params, max_total_score=settings.max_total_score)
+    report = validate_dataset(dataset, req.rule_params, max_total_score=settings.max_total_score)
+    if report.valid:
+        report.errors = engine_issues(dataset, EngineRuleParams(**req.rule_params.model_dump()))
+        report.valid = not report.errors
+    return report
 
 
 def _load_detail_ledger(db: Session, parent_run: Run) -> EnginePriorState:

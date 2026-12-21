@@ -26,6 +26,18 @@ def validate_dataset(
             )
         )
 
+    for entity in ("schools", "candidates", "plans"):
+        if not getattr(dataset, entity):
+            add_error(entity, None, entity, "EMPTY_DATASET", f"运行所需数据为空: {entity}")
+    for entity in ("schools", "candidates", "plans", "quota_allocations"):
+        seen_ids = set()
+        for row in getattr(dataset, entity):
+            key = row.get("id")
+            if type(key) is not int or key <= 0 or key in seen_ids:
+                add_error(entity, None, "id", "INVALID_ID", "主键必须是唯一正整数")
+            else:
+                seen_ids.add(key)
+
     # 1. Rule params
     if rule_params.L < 0 or rule_params.L > max_total_score:
         add_error("rule_params", None, "L", "INVALID_RULE_PARAMS", f"最低控制线 L 超出范围 [0, {max_total_score}]")
@@ -269,6 +281,8 @@ def validate_dataset(
         if 1 not in plans_by_school_batches.get(school_id, set()):
             add_error("qualification", qid, "school_id", "INVALID_QUALIFICATION", "缺少对应学校的第一批自招计划")
         qualified = q.get("qualified")
+        if not isinstance(qualified, bool):
+            add_error("qualification", qid, "qualified", "INVALID_QUALIFICATION", "资格状态须为布尔值")
         rank = q.get("assess_rank")
 
         if cand_id not in candidates_by_id:

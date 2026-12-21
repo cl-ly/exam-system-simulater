@@ -5389,6 +5389,7 @@
             "title": "Tie Seq"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "CandidateUpdate"
       },
@@ -7559,6 +7560,53 @@
       },
       "PlanUpdate": {
         "properties": {
+          "school_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "School Id"
+          },
+          "batch": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "SELF",
+                  "QUOTA_POOL",
+                  "UNIFIED",
+                  "SELF_ENROLL",
+                  "QUOTA"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
           "initial_quota": {
             "anyOf": [
               {
@@ -7584,6 +7632,7 @@
             "title": "Control Line"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "PlanUpdate"
       },
@@ -7753,6 +7802,30 @@
       },
       "QualificationUpdate": {
         "properties": {
+          "candidate_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Id"
+          },
+          "school_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "School Id"
+          },
           "status": {
             "anyOf": [
               {
@@ -7781,6 +7854,7 @@
             "title": "Rank"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "QualificationUpdate"
       },
@@ -7879,16 +7953,57 @@
       },
       "QuotaAllocationUpdate": {
         "properties": {
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          },
+          "school_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "School Id"
+          },
+          "junior_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Junior Id"
+          },
           "initial_quota": {
-            "type": "integer",
-            "minimum": 0.0,
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Initial Quota"
           }
         },
+        "additionalProperties": false,
         "type": "object",
-        "required": [
-          "initial_quota"
-        ],
         "title": "QuotaAllocationUpdate"
       },
       "RuleParamsIn": {
@@ -8772,6 +8887,7 @@
             "title": "Campus"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "SchoolUpdate"
       },
@@ -9157,6 +9273,7 @@
             "title": "Target School Id"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "seq",
@@ -9181,7 +9298,11 @@
             "title": "Items"
           }
         },
+        "additionalProperties": false,
         "type": "object",
+        "required": [
+          "items"
+        ],
         "title": "VolunteerBatchReplace"
       },
       "VolunteerCreate": {
@@ -9330,6 +9451,35 @@
       },
       "VolunteerUpdate": {
         "properties": {
+          "candidate_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Id"
+          },
+          "batch": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch"
+          },
           "seq": {
             "anyOf": [
               {
@@ -9355,6 +9505,7 @@
             "title": "Target School Id"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "VolunteerUpdate"
       }

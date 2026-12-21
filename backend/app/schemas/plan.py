@@ -1,7 +1,9 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
+
+from app.schemas.common import UpdatePayload
 
 PlanCategory = Literal["SELF_ENROLL", "QUOTA", "UNIFIED"]
 BATCH_CATEGORY_MAP: dict[int, PlanCategory] = {
@@ -12,15 +14,15 @@ BATCH_CATEGORY_MAP: dict[int, PlanCategory] = {
 }
 
 
-from pydantic import field_validator, field_serializer
 
-
-class PlanCreate(BaseModel):
-    @field_validator('category', mode='before', json_schema_input_type=Literal['SELF', 'QUOTA_POOL', 'UNIFIED', 'SELF_ENROLL', 'QUOTA'] | None)
+class PlanCategoryInput(BaseModel):
+    @field_validator('category', check_fields=False, mode='before', json_schema_input_type=Literal['SELF', 'QUOTA_POOL', 'UNIFIED', 'SELF_ENROLL', 'QUOTA'] | None)
     @classmethod
     def normalize_category(cls, value):
         return {'SELF': 'SELF_ENROLL', 'QUOTA_POOL': 'QUOTA'}.get(value, value) if isinstance(value, str) else value
 
+
+class PlanCreate(PlanCategoryInput):
     year: int = Field(default=2026, ge=2000, le=2100)
     school_id: int = Field(gt=0)
     batch: Literal[1, 2, 3, 4]
@@ -38,7 +40,11 @@ class PlanCreate(BaseModel):
         return self
 
 
-class PlanUpdate(BaseModel):
+class PlanUpdate(PlanCategoryInput, UpdatePayload):
+    nullable_fields = frozenset({"control_line"})
+    school_id: int | None = Field(default=None, gt=0)
+    batch: Literal[1, 2, 3, 4] | None = None
+    category: PlanCategory | None = None
     initial_quota: int | None = Field(default=None, ge=0)
     control_line: int | None = Field(default=None, ge=0)
 
@@ -70,8 +76,11 @@ class QuotaAllocationCreate(BaseModel):
     initial_quota: int = Field(ge=0)
 
 
-class QuotaAllocationUpdate(BaseModel):
-    initial_quota: int = Field(ge=0)
+class QuotaAllocationUpdate(UpdatePayload):
+    plan_id: int | None = Field(default=None, gt=0)
+    school_id: int | None = Field(default=None, gt=0)
+    junior_id: int | None = Field(default=None, gt=0)
+    initial_quota: int | None = Field(default=None, gt=0)
 
 
 class QuotaAllocationOut(BaseModel):

@@ -27,6 +27,15 @@ http.interceptors.response.use(
     const status = err.response?.status
     const url = err.config?.url || ''
     const data = err.response?.data
+    if (err.config?.method?.toLowerCase() === 'put' && status === 422) {
+      const fields = Array.isArray(data?.detail) ? data.detail.map((issue) => {
+        const field = issue.loc?.slice(1).join('.') || '表单'
+        const reason = issue.type === 'extra_forbidden' ? '不支持修改此字段' : issue.msg
+        return `${field}：${reason}`
+      }) : []
+      ElMessage.error(fields.join('；') || data?.message || '修改未保存，请检查输入')
+      return Promise.reject(err)
+    }
     if (data?.errors && Array.isArray(data.errors)) {
       return Promise.reject(err)
     }

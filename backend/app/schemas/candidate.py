@@ -3,6 +3,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.common import UpdatePayload
+
 
 class CandidateCreate(BaseModel):
     year: int = Field(default=2026, ge=2000, le=2100)
@@ -13,7 +15,7 @@ class CandidateCreate(BaseModel):
     tie_rank: int = Field(validation_alias=AliasChoices('tie_seq', 'tie_rank'), ge=1)
 
 
-class CandidateUpdate(BaseModel):
+class CandidateUpdate(UpdatePayload):
     exam_no: str | None = Field(default=None, min_length=1, max_length=64)
     name: str | None = Field(default=None, min_length=1, max_length=64)
     junior_id: int | None = Field(default=None, gt=0)

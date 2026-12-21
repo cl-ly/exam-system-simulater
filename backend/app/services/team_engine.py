@@ -1,15 +1,16 @@
 """Translate database snapshots and engine ledgers without changing the team engine."""
 from collections import Counter
 
-from app.engine import ValidationError, run_batches
+from app.engine import ValidationError, run_batches, validate_data
+from app.engine.runner import resolve_rule_params
 from app.schemas.common import ValidationIssue
-from app.services.engine_port import EngineInput, EngineOutput
+from app.services.engine_port import EngineInput, EngineOutput, EngineRuleParams, SnapshotDataset
 from app.services.exceptions import DomainValidationError
 
 
-def simulate(payload: EngineInput) -> EngineOutput:
-    data = payload.dataset.model_dump()
-    params = payload.rule_params
+def prepare_engine_input(dataset: SnapshotDataset, params: EngineRuleParams):
+    """Preflight and execution must use identical aliases, defaults and eligibility."""
+    data = dataset.model_dump()
     rules = dict(line_min=params.L, line_g1=params.G1,
                  line_delta=params.delta, control_line_op=params.control_line_op,
                  g1_mode='AUTO_TOP10' if params.g1_mode == 'AUTO_TOP_10' else 'MANUAL')
@@ -18,17 +19,33 @@ def simulate(payload: EngineInput) -> EngineOutput:
         school.update(type=school['school_type'], self_recruit_flag=(school['id'], 1) in plans if school.get('self_recruit_flag') is None else school['self_recruit_flag'])
     for plan in data['plans']:
         plan['category'] = {1: 'SELF', 2: 'QUOTA_POOL'}.get(plan['batch'], 'UNIFIED')
-        if plan['control_line'] is None:
+        if plan.get('control_line') is None:
             plan['control_line'] = params.L
     for c in data['candidates']:
         c['tie_seq'] = c['tie_rank']
     for q in data['qualifications']:
-        q.update(status='PASS' if q['qualified'] else 'FAIL', rank=q['assess_rank'])
+        q.update(status='PASS' if q['qualified'] else 'FAIL', rank=q.get('assess_rank'))
     for v in data['volunteers']:
         v['seq'] = v['vol_order']
 
     if params.G1 is None:
         rules.pop('line_g1')
+    return data, rules, plans
+
+
+def engine_issues(dataset: SnapshotDataset, params: EngineRuleParams) -> list[ValidationIssue]:
+    data, rules, _ = prepare_engine_input(dataset, params)
+    try:
+        resolved = resolve_rule_params(data, rules)
+        issues = validate_data(data, resolved)['issues']
+    except ValidationError as exc:
+        issues = exc.issues
+    return [ValidationIssue(**issue, record_id=issue.get('id')) for issue in issues]
+
+
+def simulate(payload: EngineInput) -> EngineOutput:
+    params = payload.rule_params
+    data, rules, plans = prepare_engine_input(payload.dataset, params)
     target = payload.target_batch if payload.mode == 'BATCH' else 4
     prior = payload.prior_state
     previous = prior.checkpoint if prior else None
