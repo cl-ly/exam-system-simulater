@@ -1070,12 +1070,15 @@ async function submitGenerate() {
   genResult.value = null
   try {
     if (appStore.mockMode && genForm.value.scale === 'small') genForm.value.seed = 2026
-    genResult.value = await api.generateData(genForm.value)
-    ElMessage.success('虚构数据已生成')
+    const res = await api.generateData(genForm.value)
+    genResult.value = res
+    const s = res.summary
+    ElMessage.success(s ? `已生成 ${s.schools} 所学校、${s.candidates} 名考生` : '虚构数据已生成')
+    genVisible.value = false
     candidateOptions.value = []
     keyword.value = ''
     page.value = 1
-    if (genResult.value.run_id) appStore.setActiveRun(genResult.value.run_id)
+    if (res.run_id) appStore.setActiveRun(res.run_id)
     await Promise.all([loadTable(), appStore.refreshRuns()])
   } catch {
   } finally {
