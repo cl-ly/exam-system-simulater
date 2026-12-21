@@ -1,4 +1,4 @@
-"""导出数据的只读查询辅助。"""
+"""导出与倒挂分析的只读查询辅助。"""
 from __future__ import annotations
 
 from typing import Any
@@ -58,3 +58,44 @@ def build_summary_rows(db: Session, run_id: int) -> list[list[Any]]:
         ["录取人数", admitted],
         ["校验状态", "通过" if run.invariants and all(run.invariants.values()) else "未校验"],
     ]
+
+
+def build_inversion(db: Session, run_id: int, year: int) -> dict[str, Any]:
+    """按高中比较第二批名额分配与第三批统招最低录取分（学校维度）。"""
+    plans = {p.id: p for p in db.scalars(select(Plan).where(Plan.year == year)).all()}
+    schools = {s.id: s for s in db.scalars(select(School)).all()}
+    admissions = db.scalars(select(Admission).where(Admission.run_id == run_id)).all()
+
+    min_by_school_batch: dict[tuple[int, int], int] = {}
+    school_batches: dict[int, set[int]] = {}
+    for a in admissions:
+        plan = plans.get(a.plan_id)
+        if plan is None or plan.batch not in (2, 3):
+            continue
+        key = (a.school_id, plan.batch)
+        prev = min_by_school_batch.get(key)
+        min_by_school_batch[key] = a.candidate_score if prev is None else min(prev, a.candidate_score)
+        school_batches.setdefault(a.school_id, set()).add(plan.batch)
+
+    paired_schools = sorted(sid for sid, bs in school_batches.items() if {2, 3} <= bs)
+    items: list[dict[str, Any]] = []
+    for school_id in paired_schools:
+        quota_min = min_by_school_batch[(school_id, 2)]
+        unified_min = min_by_school_batch[(school_id, 3)]
+        if quota_min > unified_min:
+            school = schools.get(school_id)
+            items.append({
+                "school_id": school_id,
+                "school_code": school.code if school else "",
+                "school_name": school.name if school else "",
+                "batch": 2,
+                "quota_min_score": quota_min,
+                "unified_min_score": unified_min,
+                "gap": quota_min - unified_min,
+            })
+    return {
+        "run_id": run_id,
+        "total_pairs": len(paired_schools),
+        "inverted_count": len(items),
+        "items": items,
+    }

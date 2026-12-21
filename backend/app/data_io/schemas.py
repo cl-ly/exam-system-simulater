@@ -42,6 +42,23 @@ class GenerateResult(BaseModel):
     persisted: bool
 
 
+class InversionItem(BaseModel):
+    school_id: int
+    school_code: str
+    school_name: str
+    batch: int
+    quota_min_score: int
+    unified_min_score: int
+    gap: int
+
+
+class InversionSummary(BaseModel):
+    run_id: int
+    total_pairs: int
+    inverted_count: int
+    items: list[InversionItem]
+
+
 class ExportFormat(BaseModel):
     format: Literal["xlsx", "csv"] = "xlsx"
 

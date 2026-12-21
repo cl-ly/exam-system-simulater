@@ -270,6 +270,47 @@ def test_export_and_persist_conflict_after_run(client: TestClient) -> None:
     assert client.get("/api/export/999999", params={"format": "csv"}).status_code == 404
     assert client.get(f"/api/export/{run['id']}", params={"format": "pdf"}).status_code == 400
 
+    inv = client.get(f"/api/data/inversion/{run['id']}")
+    assert inv.status_code == 200
+    body = inv.json()
+    assert body["run_id"] == run["id"]
+    assert body["total_pairs"] == 2
+    assert body["inverted_count"] == 1
+    assert body["items"][0]["school_code"] == "H4"
+    assert body["items"][0]["gap"] == 40
+    assert client.get("/api/data/inversion/999999").status_code == 404
+
+
+def test_demo_dataset_importable_in_order(client: TestClient) -> None:
+    root = Path(__file__).resolve().parents[2] / "data" / "demo" / "small"
+    order = ["schools", "candidates", "plans", "quota_allocations", "qualifications", "volunteers"]
+    for entity in order:
+        content = (root / f"{entity}.csv").read_bytes()
+        res = client.post(
+            "/api/data/import",
+            data={"entity": entity, "year": "2026"},
+            files={"file": (f"{entity}.csv", content, "text/csv")},
+        )
+        assert res.status_code == 200, f"{entity}: {res.text}"
+    run = client.post("/api/runs", json={"mode": "FULL", "target_batch": 4})
+    assert run.status_code == 201
+    stats = client.get(f"/api/stats/{run.json()['id']}").json()
+    assert stats["overview"]["total_initial_quota"] == 12
+    assert stats["overview"]["admitted_candidates"] == 11
+
+
+def test_dirty_demo_csv_rejected(client: TestClient) -> None:
+    client.post("/api/data/generate", json={"scale": "small", "seed": 2026})
+    dirty = Path(__file__).resolve().parents[2] / "data" / "demo" / "dirty" / "candidates_dirty.csv"
+    res = client.post(
+        "/api/data/import",
+        data={"entity": "candidates", "year": "2026"},
+        files={"file": ("candidates_dirty.csv", dirty.read_bytes(), "text/csv")},
+    )
+    assert res.status_code == 422
+    codes = {e["code"] for e in res.json()["errors"]}
+    assert {"INVALID_SCORE", "INVALID_SCHOOL_CODE", "DUPLICATE_CANDIDATE", "DUPLICATE_TIE_RANK"} <= codes
+
 
 def test_unrelated_volunteer_gap_does_not_block_import() -> None:
     from app.data_io.importer import ROW

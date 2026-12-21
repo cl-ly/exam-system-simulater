@@ -183,3 +183,12 @@ def collect_export(db: Session, run_id: int) -> dict[str, list[list[Any]]]:
         "结转流水": [headers["结转流水"]] + build_transfer_rows(db, run_id, schools),
         "统计汇总": [headers["统计汇总"]] + build_summary_rows(db, run_id),
     }
+
+
+def inversion_analysis(db: Session, run_id: int) -> dict[str, Any]:
+    run = db.get(Run, run_id)
+    if run is None:
+        raise NotFoundError("运行记录不存在")
+    from app.data_io.query_bridge import build_inversion
+
+    return build_inversion(db, run_id, run.year)

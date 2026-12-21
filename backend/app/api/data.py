@@ -12,7 +12,7 @@ from app.data_io import service
 from app.data_io.exporter import build_export
 from app.data_io.generator import generate
 from app.data_io.importer import parse_import
-from app.data_io.schemas import GenerateRequest, GenerateResult, ImportIssue, ImportResult
+from app.data_io.schemas import GenerateRequest, GenerateResult, ImportIssue, ImportResult, InversionSummary
 from app.data_io.templates import build_template
 from app.data_io.validators import validate_rows
 
@@ -111,6 +111,11 @@ def generate_data(
         summary=data.summary(),
         persisted=payload.persist,
     )
+
+
+@router.get("/inversion/{run_id}", response_model=InversionSummary, summary="名额分配倒挂分析")
+def inversion(run_id: int, db: Session = Depends(get_db)) -> InversionSummary:
+    return InversionSummary.model_validate(service.inversion_analysis(db, run_id))
 
 
 export_router = APIRouter(tags=["export"])
