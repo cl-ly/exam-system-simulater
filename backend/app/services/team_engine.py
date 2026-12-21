@@ -1,38 +1,79 @@
 """Translate database snapshots and engine ledgers without changing the team engine."""
 from collections import Counter
 
-from app.engine import ValidationError, run_batches
+from app.engine import ValidationError, run_batches, validate_data
+from app.engine.runner import resolve_rule_params
+from app.engine.validation import CATEGORY_ALIASES, CATEGORY_BY_BATCH
 from app.schemas.common import ValidationIssue
-from app.services.engine_port import EngineInput, EngineOutput
+from app.services.engine_port import EngineInput, EngineOutput, EngineRuleParams, SnapshotDataset
 from app.services.exceptions import DomainValidationError
 
 
-def simulate(payload: EngineInput) -> EngineOutput:
-    data = payload.dataset.model_dump()
-    params = payload.rule_params
-    rules = dict(line_min=params.L, line_g1=params.G1 if params.G1 is not None else 712,
+def prepare_engine_input(dataset: SnapshotDataset, params: EngineRuleParams):
+    """Preflight and execution must use identical aliases, defaults and eligibility."""
+    data = dataset.model_dump()
+    rules = dict(line_min=params.L, line_g1=params.G1,
                  line_delta=params.delta, control_line_op=params.control_line_op,
                  g1_mode='AUTO_TOP10' if params.g1_mode == 'AUTO_TOP_10' else 'MANUAL')
     plans = {(p['school_id'], p['batch']): p['id'] for p in data['plans']}
     for school in data['schools']:
-        school.update(type=school['school_type'], self_recruit_flag=(school['id'], 1) in plans if school.get('self_recruit_flag') is None else school['self_recruit_flag'])
+        school_type = school.get('school_type')
+        if school_type is None:
+            school_type = school.get('type')
+        school.update(type=school_type, self_recruit_flag=(school['id'], 1) in plans if school.get('self_recruit_flag') is None else school['self_recruit_flag'])
     for plan in data['plans']:
-        plan['category'] = {1: 'SELF', 2: 'QUOTA_POOL'}.get(plan['batch'], 'UNIFIED')
-        if plan['control_line'] is None:
+        raw_category = plan.get('category')
+        category = CATEGORY_ALIASES.get(raw_category, raw_category)
+        if category is None:
+            category = CATEGORY_BY_BATCH.get(plan['batch'])
+        if category is not None:
+            plan['category'] = category
+        if plan.get('control_line') is None:
             plan['control_line'] = params.L
     for c in data['candidates']:
-        c['tie_seq'] = c['tie_rank']
+        tie_rank = c.get('tie_rank')
+        c['tie_seq'] = tie_rank if tie_rank is not None else c.get('tie_seq')
     for q in data['qualifications']:
-        q.update(status='PASS' if q['qualified'] else 'FAIL', rank=q['assess_rank'])
+        qualified = q.get('qualified')
+        if qualified is not None:
+            status = ('PASS' if qualified else 'FAIL') if isinstance(qualified, bool) else 'INVALID'
+        else:
+            status = q.get('status')
+        rank = q.get('assess_rank')
+        if rank is None:
+            rank = q.get('rank')
+        q.update(status=status, rank=rank)
     for v in data['volunteers']:
-        v['seq'] = v['vol_order']
+        vol_order = v.get('vol_order')
+        v['seq'] = vol_order if vol_order is not None else v.get('seq')
 
-    # Replay the immutable parent snapshot. The SQL ledger omits engine-only state.
-    target = payload.target_batch if payload.mode == 'BATCH' else 4
-    result = None
+    if params.G1 is None:
+        rules.pop('line_g1')
+    return data, rules, plans
+
+
+def engine_issues(dataset: SnapshotDataset, params: EngineRuleParams) -> list[ValidationIssue]:
+    data, rules, _ = prepare_engine_input(dataset, params)
     try:
-        for batch in range(1, target + 1):
-            result = run_batches(data, rules, batch, result)
+        resolved = resolve_rule_params(data, rules)
+        issues = validate_data(data, resolved)['issues']
+    except ValidationError as exc:
+        issues = exc.issues
+    return [ValidationIssue(**issue, record_id=issue.get('id')) for issue in issues]
+
+
+def simulate(payload: EngineInput) -> EngineOutput:
+    params = payload.rule_params
+    data, rules, plans = prepare_engine_input(payload.dataset, params)
+    target = payload.target_batch if payload.mode == 'BATCH' else 4
+    prior = payload.prior_state
+    previous = prior.checkpoint if prior else None
+    try:
+        if prior and previous is None:
+            # Pre-checkpoint runs only: reconstruct the missing parent once.
+            for batch in prior.completed_batches:
+                previous = run_batches(data, rules, batch, previous)
+        result = run_batches(data, rules, target, previous)
     except ValidationError as exc:
         issues = [ValidationIssue(**issue, record_id=issue.get('id')) for issue in exc.issues]
         raise DomainValidationError(str(exc), issues) from exc
@@ -46,7 +87,7 @@ def simulate(payload: EngineInput) -> EngineOutput:
     states = [dict(**ids(p), school_id=p['school_id'], junior_id=p['junior_id'], batch=p['batch'],
                    initial_quota=p['initial'], transferred_in=p['transferred_in'],
                    transferred_out=p['transferred_out'], admitted_count=p['admitted'],
-                   remaining_quota=p['remain'], rolled_over=p['transferred_out'] > 0)
+                   remaining_quota=p['remain'], rolled_over=p['batch'] in (1, 2) and p['batch'] <= target and p['remain'] == 0)
               for p in result['plan_states']]
     logs = [dict(seq=l['step_seq'], candidate_id=l['candidate_id'], batch=l['batch'],
                  band_index=l['band_idx'], vol_order=l['vol_seq'], target_school_id=l['school_id'],
@@ -73,5 +114,5 @@ def simulate(payload: EngineInput) -> EngineOutput:
                  for t in result['transfers']]
     resolved = dict(params.model_dump(), G1=result['rule_params']['line_g1'],
                     band_lines=[b['min'] for b in result['bands']])
-    return EngineOutput(invariants=result['invariants'], resolved_rule_params=resolved, executed_batches=list(range(1, target + 1)),
+    return EngineOutput(checkpoint=result if target < 4 else None, invariants=result['invariants'], resolved_rule_params=resolved, executed_batches=list(range(1, target + 1)),
                         plan_states=states, admissions=admissions, admission_logs=logs, transfer_logs=transfers)

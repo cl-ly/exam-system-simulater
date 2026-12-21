@@ -6,6 +6,7 @@
         <el-select
           :model-value="selectedRunId"
           aria-label="选择模拟记录"
+          filterable
           placeholder="选择模拟记录"
           class="record-select"
           @change="selectRecord"
@@ -790,7 +791,8 @@ async function initPage() {
     }
     const id = run ? Number(run) : appStore.activeRunId
     if (!id) return
-    const record = appStore.runs.find((r) => r.id === id)
+    const record = await appStore.findRun(id)
+    if (request !== pageRequest) return
     if (!record) {
       loadError.value = '这次模拟已失效或不在当前数据源中，请重新选择记录。'
       return

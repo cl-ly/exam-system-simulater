@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.common import UpdatePayload
+
 SchoolType = Literal["HIGH", "JUNIOR"]
 HighSchoolTier = Literal["DEMONSTRATION", "REGULAR"]
 
@@ -31,7 +33,8 @@ class SchoolCreate(BaseModel):
         return self
 
 
-class SchoolUpdate(BaseModel):
+class SchoolUpdate(UpdatePayload):
+    nullable_fields = frozenset({"campus", "high_school_tier", "unified_batch", "self_recruit_flag"})
     self_recruit_flag: bool | None = None
     code: str | None = Field(default=None, min_length=1, max_length=64)
     name: str | None = Field(default=None, min_length=1, max_length=128)

@@ -17,11 +17,12 @@ EXPECTED_TABLES = {
     "run_plan_state",
     "admission",
     "admission_log",
+    "candidate_result",
     "transfer_log",
 }
 
 
-def test_alembic_upgrade_and_downgrade_11_tables(tmp_path: Path) -> None:
+def test_alembic_upgrade_and_downgrade_tables(tmp_path: Path) -> None:
     db_url = f"sqlite:///{tmp_path / 'mig.db'}"
     backend_root = Path(__file__).resolve().parent.parent
     alembic_cfg = Config(str(backend_root / "alembic.ini"))
@@ -68,7 +69,7 @@ def test_postgresql_url_normalization() -> None:
     assert normalize_database_url("sqlite:///./data/test.db") == "sqlite:///./data/test.db"
 
 
-def test_default_placeholder_engine_smoke(tmp_path: Path) -> None:
+def test_real_engine_empty_plan_smoke(tmp_path: Path) -> None:
     from fastapi.testclient import TestClient
 
     from app.core.config import Settings
@@ -96,6 +97,6 @@ def test_default_placeholder_engine_smoke(tmp_path: Path) -> None:
         run = c.post("/api/runs", json={"year": 2026, "mode": "FULL"})
         assert run.status_code == 201
         stats = c.get(f"/api/runs/{run.json()['id']}/stats").json()
-        assert stats["by_plan"][0]["min_score"] == "无"
-        assert stats["by_plan"][0]["last_admitted"] == "无"
+        assert stats["by_plan"][0]["min_score"] is None
+        assert stats["by_plan"][0]["last_admitted"] is None
 

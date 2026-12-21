@@ -106,6 +106,8 @@ def compare_volunteer_case(
     if base_run.status != "COMPLETED":
         raise DomainValidationError(f"基准运行 {req.base_run_id} 未完成，无法进行对照分析")
 
+    if base_run.mode != "FULL" or base_run.executed_batches != [1, 2, 3, 4]:
+        raise DomainValidationError("滑档对照必须选择完整四批 FULL 运行")
     base_dataset, base_rules, base_data_version = load_snapshot(base_run.snapshot_path)
     cand_map = {c["id"]: c for c in base_dataset.candidates}
     school_map = {s["id"]: s for s in base_dataset.schools}
@@ -191,10 +193,10 @@ def compare_volunteer_case(
             settings.snapshot_dir,
             compare_run.id,
             modified_dataset,
-            rule_params_in.model_dump(),
+            compare_output.resolved_rule_params,
             compare_data_version,
         )
-        persist_engine_output(db, compare_run.id, compare_output)
+        persist_engine_output(db, compare_run.id, compare_output, modified_dataset)
         db.commit()
         compare_run_id = compare_run.id
 

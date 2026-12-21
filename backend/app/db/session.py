@@ -1,6 +1,7 @@
 from collections.abc import Generator
 from typing import Any
 
+from fastapi import Request
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -67,8 +68,8 @@ def get_session_factory() -> sessionmaker[Session]:
     return _session_factory
 
 
-def get_db() -> Generator[Session, None, None]:
-    session = get_session_factory()()
+def get_db(request: Request) -> Generator[Session, None, None]:
+    session = request.app.state.sessions()
     try:
         yield session
     finally:

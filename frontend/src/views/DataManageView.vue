@@ -282,12 +282,12 @@
 
         <template v-else-if="activeTab === 'plans'">
           <el-form-item label="批次" prop="batch">
-            <el-select v-model="formModel.batch" style="width: 100%">
+            <el-select v-model="formModel.batch" :disabled="!!editingId" style="width: 100%">
               <el-option v-for="b in BATCH_OPTIONS" :key="b.value" :label="b.label" :value="b.value" />
             </el-select>
           </el-form-item>
           <el-form-item label="高中" prop="school_id">
-            <el-select v-model="formModel.school_id" style="width: 100%">
+            <el-select v-model="formModel.school_id" :disabled="!!editingId" style="width: 100%">
               <el-option
                 v-for="s in planHighOptions"
                 :key="s.id"
@@ -297,7 +297,7 @@
             </el-select>
           </el-form-item>
           <el-form-item label="计划类别" prop="category">
-            <el-select v-model="formModel.category" style="width: 100%">
+            <el-select v-model="formModel.category" :disabled="!!editingId" style="width: 100%">
               <el-option
                 v-for="c in allowedPlanCategories"
                 :key="c.value"
@@ -316,7 +316,9 @@
 
         <template v-else-if="activeTab === 'qualifications'">
           <el-form-item label="考生" prop="candidate_id">
+            <span v-if="editingId">{{ originalRow.candidate_exam_no || '#' + formModel.candidate_id }} {{ originalRow.candidate_name }}</span>
             <el-select
+              v-else
               v-model="formModel.candidate_id"
               filterable
               remote
@@ -335,7 +337,7 @@
             </el-select>
           </el-form-item>
           <el-form-item label="高中" prop="school_id">
-            <el-select v-model="formModel.school_id" style="width: 100%">
+            <el-select v-model="formModel.school_id" :disabled="!!editingId" style="width: 100%">
               <el-option
                 v-for="s in schoolsForBatch(1)"
                 :key="s.id"
@@ -362,7 +364,9 @@
 
         <template v-else-if="activeTab === 'volunteers'">
           <el-form-item label="考生" prop="candidate_id">
+            <span v-if="editingId">{{ originalRow.candidate_exam_no || '#' + formModel.candidate_id }} {{ originalRow.candidate_name }}</span>
             <el-select
+              v-else
               v-model="formModel.candidate_id"
               filterable
               remote
@@ -381,7 +385,7 @@
             </el-select>
           </el-form-item>
           <el-form-item label="批次" prop="batch">
-            <el-select v-model="formModel.batch" style="width: 100%">
+            <el-select v-model="formModel.batch" :disabled="!!editingId" style="width: 100%">
               <el-option v-for="b in BATCH_OPTIONS" :key="b.value" :label="b.label" :value="b.value" />
             </el-select>
           </el-form-item>
@@ -409,7 +413,7 @@
     >
       <el-form ref="quotaFormRef" :model="quotaForm" :rules="quotaRules" label-width="100px">
         <el-form-item label="目标高中" prop="school_id">
-          <el-select v-model="quotaForm.school_id" style="width: 100%" @change="syncQuotaPlanId">
+          <el-select v-model="quotaForm.school_id" :disabled="!!editingQuotaId" style="width: 100%" @change="syncQuotaPlanId">
             <el-option
               v-for="s in quotaHighOptions"
               :key="s.id"
@@ -422,7 +426,7 @@
           <span>{{ selectedPool ? `计划 ${selectedPool.id}，总额 ${selectedPool.initial_quota} 人` : '未匹配到名额分配池' }}</span>
         </el-form-item>
         <el-form-item label="生源初中" prop="junior_id">
-          <el-select v-model="quotaForm.junior_id" style="width: 100%">
+          <el-select v-model="quotaForm.junior_id" :disabled="!!editingQuotaId" style="width: 100%">
             <el-option v-for="s in juniorOptions" :key="s.id" :label="`${s.code} ${s.name}`" :value="s.id" />
           </el-select>
         </el-form-item>
@@ -478,9 +482,17 @@
       </div>
     </el-dialog>
 
-    <el-dialog v-model="genVisible" title="可复现虚构数据生成" width="480px">
+    <el-dialog
+      v-model="genVisible" title="生成虚构数据" width="480px"
+      :show-close="!generating" :close-on-click-modal="!generating" :close-on-press-escape="!generating"
+    >
       <p v-if="appStore.mockMode">生成后替换当前基础数据，保留本次会话的历史运行。小样例固定使用种子 2026。</p>
-      <el-form :model="genForm" label-width="96px">
+      <el-alert
+        v-else type="warning" show-icon :closable="false"
+        title="生成将替换数据库中的全部基础数据"
+        description="仅支持 2026 年。已有模拟记录或其他年度数据时无法生成。"
+      />
+      <el-form :model="genForm" label-width="96px" :disabled="generating">
         <el-form-item label="数据档位">
           <el-radio-group v-model="genForm.scale">
             <el-radio value="small">small（16 考生）</el-radio>
@@ -492,23 +504,18 @@
           <el-input-number v-model="genForm.seed" :min="1" :max="999999" :disabled="appStore.mockMode && genForm.scale === 'small'" />
         </el-form-item>
       </el-form>
-      <div v-if="genResult" class="gen-summary">
-        <p><strong>已生成：</strong>档位 <span class="mono">{{ genResult.scale }}</span> · 种子 <span class="mono">{{ genResult.seed }}</span></p>
-        <p class="tabular">
-          学校 {{ genResult.summary?.schools }} 所 · 考生 {{ genResult.summary?.candidates }} 人 · 计划 {{ genResult.summary?.plans }} 条 · 志愿 {{ genResult.summary?.volunteers }} 条
-        </p>
-      </div>
       <template #footer>
-        <el-button @click="genVisible = false">关闭</el-button>
-        <el-button type="primary" :loading="generating" @click="submitGenerate">立即生成</el-button>
+        <el-button :disabled="generating" @click="genVisible = false">关闭</el-button>
+        <el-button type="primary" :loading="generating" @click="submitGenerate">检查并生成</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, nextTick } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { DataManagementError, generateWithConfirmation, updateFields } from '@/api/dataManagement'
 import { api } from '@/api/client'
 import { BATCH_OPTIONS } from '@/constants/reasons'
 import { fetchAllPages } from '@/api/adapter'
@@ -550,12 +557,14 @@ const deletingQuotaId = ref(null)
 const formRef = ref(null)
 const formVisible = ref(false)
 const editingId = ref(null)
+const originalRow = ref(null)
 const saving = ref(false)
 const formModel = ref({})
 
 const quotaFormRef = ref(null)
 const quotaDialogVisible = ref(false)
 const editingQuotaId = ref(null)
+let originalQuota
 const savingQuota = ref(false)
 const quotaForm = ref({ plan_id: null, school_id: null, junior_id: null, initial_quota: 1 })
 
@@ -571,11 +580,9 @@ const errorSummaryRef = ref(null)
 const genVisible = ref(false)
 const generating = ref(false)
 const genForm = ref({ scale: 'small', seed: 2026 })
-const genResult = ref(null)
 
 watch(() => genForm.value.scale, (scale) => {
   if (appStore.mockMode && scale === 'small') genForm.value.seed = 2026
-  genResult.value = null
 })
 
 const tabLabels = {
@@ -709,7 +716,7 @@ watch(
 watch(
   () => formModel.value.batch,
   (b) => {
-    if (!formVisible.value) return
+    if (!formVisible.value || editingId.value) return
     if (activeTab.value === 'plans') {
       if (b === 1) formModel.value.category = 'SELF'
       else if (b === 2) formModel.value.category = 'QUOTA_POOL'
@@ -816,25 +823,11 @@ function handleTabChange() {
   loadTable()
 }
 
-async function ensureCandidateOptionsForForm(currentRow = null) {
-  if (candidateOptions.value.length === 0) {
-    await searchCandidates('')
-  }
-  if (currentRow?.candidate_id && !candidateOptions.value.some((c) => c.id === currentRow.candidate_id)) {
-    candidateOptions.value = [
-      {
-        id: currentRow.candidate_id,
-        exam_no: currentRow.exam_no || `#${currentRow.candidate_id}`,
-        name: currentRow.candidate_name || `#${currentRow.candidate_id}`,
-        total_score: currentRow.total_score ?? ''
-      },
-      ...candidateOptions.value
-    ]
-  }
-}
-
 async function openCreate() {
   editingId.value = null
+  if (['qualifications', 'volunteers'].includes(activeTab.value) && !candidateOptions.value.length) {
+    await searchCandidates('')
+  }
   if (activeTab.value === 'high_schools') {
     formModel.value = { code: '', name: '', type: 'HIGH', unified_batch: 3, self_recruit_flag: false }
   } else if (activeTab.value === 'junior_schools') {
@@ -850,7 +843,6 @@ async function openCreate() {
       control_line: 492
     }
   } else if (activeTab.value === 'qualifications') {
-    await ensureCandidateOptionsForForm()
     formModel.value = {
       candidate_id: candidateOptions.value[0]?.id ?? null,
       school_id: schoolsForBatch(1)[0]?.id ?? null,
@@ -858,7 +850,6 @@ async function openCreate() {
       rank: 1
     }
   } else {
-    await ensureCandidateOptionsForForm()
     formModel.value = {
       candidate_id: candidateOptions.value[0]?.id ?? null,
       batch: 3,
@@ -872,10 +863,8 @@ async function openCreate() {
 }
 
 async function openEdit(row) {
+  originalRow.value = { ...row }
   editingId.value = row.id
-  if (activeTab.value === 'qualifications' || activeTab.value === 'volunteers') {
-    await ensureCandidateOptionsForForm(row)
-  }
   const fields = {
     schools: ['code', 'name', 'type', 'unified_batch', 'self_recruit_flag'],
     candidates: ['exam_no', 'name', 'junior_id', 'total_score', 'tie_seq'],
@@ -900,14 +889,15 @@ async function submitForm() {
   try {
     const path = entityApiPath()
     if (editingId.value) {
-      await api.updateEntity(path, editingId.value, formModel.value)
+      await api.updateEntity(path, editingId.value, updateFields(path, originalRow.value, formModel.value))
     } else {
       await api.createEntity(path, formModel.value)
     }
     ElMessage.success('已保存')
     formVisible.value = false
     await loadTable()
-  } catch {
+  } catch (err) {
+    if (err instanceof DataManagementError) ElMessage.error(err.message)
   } finally {
     saving.value = false
   }
@@ -954,6 +944,7 @@ async function openQuotaEdit(row) {
     initial_quota: row.initial_quota
   }
   if (!quotaForm.value.plan_id) syncQuotaPlanId(row.school_id)
+  originalQuota = { ...quotaForm.value }
   quotaDialogVisible.value = true
   await nextTick()
   quotaFormRef.value?.clearValidate()
@@ -977,7 +968,8 @@ async function submitQuota() {
   savingQuota.value = true
   try {
     if (editingQuotaId.value) {
-      await api.updateEntity('quota-allocations', editingQuotaId.value, quotaForm.value)
+      const changes = updateFields('quota-allocations', originalQuota, quotaForm.value)
+      await api.updateEntity('quota-allocations', editingQuotaId.value, changes)
       ElMessage.success('已更新名额分配')
     } else {
       await api.createEntity('quota-allocations', quotaForm.value)
@@ -985,7 +977,8 @@ async function submitQuota() {
     }
     quotaDialogVisible.value = false
     await loadTable()
-  } catch {
+  } catch (err) {
+    if (err instanceof DataManagementError) ElMessage.error(err.message)
   } finally {
     savingQuota.value = false
   }
@@ -1066,18 +1059,30 @@ async function submitImport(demoDirty) {
 }
 
 async function submitGenerate() {
+  if (generating.value) return
   generating.value = true
-  genResult.value = null
+  const mock = appStore.mockMode
+  const isCurrent = () => genVisible.value && appStore.mockMode === mock
   try {
     if (appStore.mockMode && genForm.value.scale === 'small') genForm.value.seed = 2026
-    genResult.value = await api.generateData(genForm.value)
-    ElMessage.success('虚构数据已生成')
+    const confirm = message => ElMessageBox.confirm(message, '确认替换基础数据', {
+      type: 'warning',
+      confirmButtonText: '替换并生成',
+      cancelButtonText: '取消',
+      autofocus: false
+    }).then(() => true, () => false)
+    const res = await generateWithConfirmation(api, genForm.value, mock, confirm, isCurrent)
+    if (!res || !isCurrent()) return
+    const s = res.summary
+    ElMessage.success(s ? `已生成 ${s.schools} 所学校、${s.candidates} 名考生` : '虚构数据已生成')
+    genVisible.value = false
     candidateOptions.value = []
     keyword.value = ''
     page.value = 1
-    if (genResult.value.run_id) appStore.setActiveRun(genResult.value.run_id)
+    if (res.run_id) appStore.setActiveRun(res.run_id)
     await Promise.all([loadTable(), appStore.refreshRuns()])
-  } catch {
+  } catch (err) {
+    if (isCurrent() && err instanceof DataManagementError) ElMessage.error(err.message)
   } finally {
     generating.value = false
   }
@@ -1086,15 +1091,18 @@ async function submitGenerate() {
 watch(
   () => appStore.mockMode,
   () => {
+    formVisible.value = false
+    quotaDialogVisible.value = false
+    genVisible.value = false
     templateFormat.value = appStore.mockMode ? 'csv' : 'xlsx'
     genForm.value.scale = 'small'
-    genResult.value = null
     candidateOptions.value = []
     page.value = 1
     loadTable()
   }
 )
 
+onBeforeUnmount(() => { genVisible.value = false })
 onMounted(loadTable)
 </script>
 
@@ -1241,17 +1249,5 @@ onMounted(loadTable)
   font-weight: 600;
   font-size: 0.875rem;
   margin-bottom: var(--space-3);
-}
-
-.gen-summary {
-  margin-top: var(--space-3);
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--color-accent-soft);
-  font-size: 0.875rem;
-}
-
-.gen-summary p {
-  margin: 0 0 4px;
 }
 </style>

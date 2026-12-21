@@ -393,7 +393,7 @@
               </div>
               <div class="glass-card table-card">
                 <div class="table-wrap" role="region" aria-label="模拟记录" tabindex="0">
-                  <el-table :data="appStore.runs" stripe size="small" empty-text="暂无模拟记录">
+                  <el-table :data="historyRows" stripe size="small" empty-text="暂无模拟记录">
                     <el-table-column prop="id" label="编号" width="72" class-name="mono" />
                     <el-table-column label="运行时间" width="156" class-name="mono">
                       <template #default="{ row }">{{ formatTime(row.started_at || row.created_at) }}</template>
@@ -433,6 +433,14 @@
                     </el-table-column>
                   </el-table>
                 </div>
+                <el-pagination
+                  v-model:current-page="historyPage"
+                  hide-on-single-page
+                  :page-size="historySize"
+                  :total="appStore.runs.length"
+                  :pager-count="5"
+                  layout="prev, pager, next"
+                />
               </div>
             </section>
           </div>
@@ -453,6 +461,12 @@ import { buildGradientBands, calcAutoG1 } from '@/utils/bands'
 import { useAppStore } from '@/stores/app'
 
 const appStore = useAppStore()
+const historyPage = ref(1)
+const historySize = 20
+const historyRows = computed(() => {
+  const start = (historyPage.value - 1) * historySize
+  return appStore.runs.slice(start, start + historySize)
+})
 const route = useRoute()
 const router = useRouter()
 const activeModule = ref('params')
@@ -790,6 +804,7 @@ watch(() => route.query, ({ view, run }) => {
 })
 
 watch(() => appStore.mockMode, () => {
+  historyPage.value = 1
   if (route.query.run !== undefined) {
     router.replace({ path: '/run' }).then(() => {
       if (route.path === '/run') initPage()

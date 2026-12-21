@@ -11,6 +11,8 @@ dependencies = [
     "pydantic>=2.10,<3.0",
     "pydantic-settings>=2.6",
     "psycopg[binary]>=3.2",
+    "python-multipart>=0.0.9",
+    "openpyxl>=3.1,<4.0",
 ]
 
 [dependency-groups]
@@ -22,3 +24,5 @@ dev = [
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+markers = ["perf: 大规模压测，默认跳过，用 -m perf 运行"]
+addopts = "-m 'not perf'"

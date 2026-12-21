@@ -82,8 +82,8 @@
 
 | 编号 | 规则 | 判定 / 输出 | 实现与验证 |
 |---|---|---|---|
-| R40 | 运行前校验 | 拦截重复考生号、非法分数、重复同分序号、重复/跳号志愿、无效计划、名额超池、非法批次组合、重复自招排名、控制线低于 L 等；每条 issue 带 `row/entity/id/field/code/message` | `validation.validate_data`；T11、`test_validation_issue_reports_record_index_and_id` |
-| R41 | 五条系统不变量 | ①唯一录取 ②不超有效名额 ③录取均对应有效志愿/资格/分数 ④名额守恒 ⑤汇总与明细一致；任一条失败即标记运行失败 | `invariants.check_invariants`；`test_five_invariants_on_baseline` |
+| R40 | 运行前校验 | 拦截重复考生号、非法分数、重复同分序号、重复/跳号志愿、无效计划、名额超池、非法批次组合、重复自招排名、控制线低于 L 等；每条 issue 带 `row/entity/id/field/code/message`。预检与运行共用 `prepare_engine_input` 的字段归一化和 `validate_data` 语义校验；`validation_service` 只保留结构校验，避免两套口径分别放行/拦截 | `validation.validate_data`、`services/validation_service.py`、`services/team_engine.py`；T11、`test_engine_audit.py` |
+| R41 | 五条系统不变量 | ①唯一录取（考生与 `admit_order` 唯一）②不超有效名额（计划账本与实际录取明细均 `<= effective` 且 `remain >= 0`）③录取均对应有效分数/志愿/计划/批次/资格 ④名额守恒（逐计划 + 学校平衡 + 结转流水核对）⑤计划/学校/批次汇总与明细一致；任一条失败即标记运行失败 | `invariants.check_invariants`；`test_five_invariants_on_baseline`、`test_engine_audit.py` |
 | R42 | 原因码字典 | `BELOW_L`、`BELOW_CONTROL`、`NO_QUALIFICATION`、`RANK_INSUFFICIENT`、`NOT_IN_POOL`、`QUOTA_FULL`、`ALREADY_ADMITTED`、`NO_VOLUNTEER`、`PENDING` 等；查询与统计共用 | `batch1.py`、`batch234.py`、`results.py`；T01/T09 |
 | R43 | 全量日志 | 每次 ADMIT/SKIP 记录序号、批次、梯度档、志愿序、学校、初中、考生、原因码、操作前后余额 | `Sim.log`、`runner.py`；T01/T12 |
 | R44 | 最低录取分 | `min_score` 为该计划已录取考生总分的最小值，`min_score_tie_rank` 为最低分考生中最大的同分序号；无人录取返回 `null`（展示层显示「无」），不得用 0 代替 | `stats._scope_stats`；T01/T14 |
@@ -210,13 +210,17 @@ function apply_init_adjust(sim):                         # 仅全新运行时执
 
 ```text
 function check_invariants(sim):
-    unique_admission  = 录取明细中 candidate_id 不重复
-    no_over_capacity  = 每个计划 admitted <= effective
+    unique_admission  = 录取明细中 candidate_id 不重复，admit_order 为正整数且不重复
+    no_over_capacity  = 每个计划 0 <= admitted <= effective，且 remain >= 0
     valid_admission   = 每条录取有有效志愿、score >= L、score >= control_line，
+                        录取的 score/tie_seq 与考生一致，
+                        batch、plan_scope、计划学校/类别与计划状态一致，
                         第一批有 PASS 资格，第二批 junior 与名额池匹配
     plan_conservation = 每个计划 initial + in - out == admitted + remain，
-                        且学校层面的总名额收支平衡
-    stats_consistent  = 各计划 admitted 之和 == 录取明细数，
+                        且学校层面的总名额收支平衡；
+                        结转流水与来源/目标计划状态、INIT_ADJUST 初始化回补互相核对
+    stats_consistent  = 每个计划 admitted == 该计划录取明细数，
+                        学校/批次 admitted 汇总 == 对应明细数，
                         remain 合计 == effective 合计 - out 合计 - admitted 合计，
                         未录取人数 == 考生总数 - 录取明细数
 ```
@@ -259,8 +263,9 @@ function check_invariants(sim):
 python -X utf8 -m pytest backend/tests -q
 ```
 
-当前分支验证结果：**111 passed**，包括 T01–T14 黄金用例、五条不变量、边界分数、
-名额隔离、结转幂等、400/405 人计划切分、滑档 A/B 对照、参数校验与续跑快照一致性。
+当前分支验证结果：**168 passed, 5 deselected**，包括 T01–T14 黄金用例、五条不变量、
+边界分数、名额隔离、结转幂等、400/405 人计划切分、滑档 A/B 对照、参数校验、
+续跑快照一致性，以及 22 项不变量/预检口径审计回归（`test_engine_audit.py`）。
 
 关键验证点：
 

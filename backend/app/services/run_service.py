@@ -1,4 +1,8 @@
 from typing import Any
+from pathlib import Path
+import json
+
+from app.services.candidate_index import index_candidates
 
 from sqlalchemy import func, insert, select
 from sqlalchemy.orm import Session
@@ -35,6 +39,7 @@ from app.services.snapshot_service import (
     save_snapshot,
 )
 from app.services.validation_service import validate_dataset
+from app.services.team_engine import engine_issues
 
 
 def validate_before_run(db: Session, req: ValidateRequest, settings: Settings) -> ValidateResponse:
@@ -50,24 +55,18 @@ def validate_before_run(db: Session, req: ValidateRequest, settings: Settings) -
         )
     else:
         dataset = load_dataset_from_db(db, req.year)
-    return validate_dataset(dataset, req.rule_params, max_total_score=settings.max_total_score)
+    report = validate_dataset(dataset, req.rule_params, max_total_score=settings.max_total_score)
+    if report.valid:
+        report.errors = engine_issues(dataset, EngineRuleParams(**req.rule_params.model_dump()))
+        report.valid = not report.errors
+    return report
 
 
-def _load_prior_state(db: Session, parent_run: Run) -> EnginePriorState:
+def _load_detail_ledger(db: Session, parent_run: Run) -> EnginePriorState:
     plan_states = db.scalars(
         select(RunPlanState)
         .where(RunPlanState.run_id == parent_run.id)
         .order_by(RunPlanState.batch, RunPlanState.plan_id, RunPlanState.id)
-    ).all()
-    admissions = db.scalars(
-        select(Admission)
-        .where(Admission.run_id == parent_run.id)
-        .order_by(Admission.admit_order)
-    ).all()
-    logs = db.scalars(
-        select(AdmissionLog)
-        .where(AdmissionLog.run_id == parent_run.id)
-        .order_by(AdmissionLog.seq)
     ).all()
     transfers = db.scalars(
         select(TransferLog)
@@ -94,41 +93,6 @@ def _load_prior_state(db: Session, parent_run: Run) -> EnginePriorState:
             }
             for ps in plan_states
         ],
-        admissions=[
-            {
-                "candidate_id": a.candidate_id,
-                "school_id": a.school_id,
-                "plan_id": a.plan_id,
-                "quota_allocation_id": a.quota_allocation_id,
-                "junior_id": a.junior_id,
-                "batch": a.batch,
-                "vol_order": a.vol_order,
-                "band_index": a.band_index,
-                "admit_order": a.admit_order,
-                "plan_admit_order": a.plan_admit_order,
-                "candidate_score": a.candidate_score,
-                "candidate_tie_rank": a.candidate_tie_rank,
-                "assess_rank": a.assess_rank,
-            }
-            for a in admissions
-        ],
-        admission_logs=[
-            {
-                "seq": log.seq,
-                "candidate_id": log.candidate_id,
-                "batch": log.batch,
-                "band_index": log.band_index,
-                "vol_order": log.vol_order,
-                "target_school_id": log.target_school_id,
-                "plan_id": log.plan_id,
-                "action": log.action,
-                "reason_code": log.reason_code,
-                "reason_detail": log.reason_detail,
-                "remaining_before": log.remaining_before,
-                "remaining_after": log.remaining_after,
-            }
-            for log in logs
-        ],
         transfer_logs=[
             {
                 "school_id": t.school_id,
@@ -145,7 +109,8 @@ def _load_prior_state(db: Session, parent_run: Run) -> EnginePriorState:
     )
 
 
-def persist_engine_output(db: Session, run_id: int, output: EngineOutput) -> None:
+def persist_engine_output(db: Session, run_id: int, output: EngineOutput, dataset: SnapshotDataset) -> None:
+    index_candidates(db, run_id, dataset, output.admissions, output.admission_logs)
     if output.plan_states:
         db.execute(
             insert(RunPlanState),
@@ -265,19 +230,17 @@ def create_and_execute_run(
             )
         dataset, parent_rules, data_version = load_snapshot(parent_run.snapshot_path)
         year = parent_run.year
-        rule_params_in = RuleParamsIn(
-            L=parent_rules.get("L", settings.default_control_line_l),
-            G1=parent_rules.get("G1"),
-            delta=parent_rules.get("delta", settings.default_delta),
-            g1_mode=parent_rules.get("g1_mode", "FIXED"),
-            control_line_op=parent_rules.get("control_line_op", ">="),
-        )
+        rule_params_in = RuleParamsIn.model_validate(parent_run.rule_params or parent_rules)
         for key in req.rule_params.model_fields_set:
+            if key == 'G1' and rule_params_in.g1_mode == 'AUTO_TOP_10' and req.rule_params.G1 is None:
+                continue
             if getattr(req.rule_params, key) != getattr(rule_params_in, key):
                 error = DomainValidationError("续跑不得修改父运行规则参数")
                 error.code = "RULES_CHANGED"
                 raise error
-        prior_state = _load_prior_state(db, parent_run)
+        path = Path(parent_run.snapshot_path).with_suffix('.state.json')
+        checkpoint = json.loads(path.read_text(encoding='utf-8')) if path.exists() else None
+        prior_state = EnginePriorState(completed_batches=parent_run.executed_batches, checkpoint=checkpoint)
     else:
         dataset = load_dataset_from_db(db, year)
         validation = validate_dataset(dataset, rule_params_in, max_total_score=settings.max_total_score)
@@ -285,63 +248,34 @@ def create_and_execute_run(
             raise DomainValidationError("运行前校验未通过", issues=validation.errors)
         data_version = compute_data_version(dataset)
 
-    run = Run(
-        name=req.name,
-        year=year,
-        mode=req.mode,
-        target_batch=req.target_batch,
-        executed_batches=[],
-        parent_run_id=req.parent_run_id,
-        status="RUNNING",
-        rule_params=rule_params_in.model_dump(),
-        data_version=data_version,
-        snapshot_path="",
-        is_compare_case=False,
-    )
+    # The dataset is detached; return the connection during CPU-bound execution.
+    db.rollback()
+    # Validate and execute before allocating a run ID or writing any files.
+    output = engine_runner(EngineInput(
+        dataset=dataset, rule_params=EngineRuleParams(**rule_params_in.model_dump()),
+        mode=req.mode, target_batch=req.target_batch, prior_state=prior_state,
+    ))
+    run = Run(name=req.name, year=year, mode=req.mode, target_batch=req.target_batch,
+              executed_batches=output.executed_batches, parent_run_id=req.parent_run_id,
+              status="COMPLETED", rule_params=output.resolved_rule_params,
+              data_version=data_version, snapshot_path="", is_compare_case=False,
+              invariants=output.invariants, result_hash=compute_result_hash(output), finished_at=utcnow())
     db.add(run)
-    db.flush()
-
-    snapshot_path = save_snapshot(
-        settings.snapshot_dir,
-        run.id,
-        dataset,
-        rule_params_in.model_dump(),
-        data_version,
-    )
-    run.snapshot_path = snapshot_path
-    db.commit()
-
-    engine_input = EngineInput(
-        dataset=dataset,
-        rule_params=EngineRuleParams(**rule_params_in.model_dump()),
-        mode=req.mode,
-        target_batch=req.target_batch,
-        prior_state=prior_state,
-    )
-
     try:
-        output = engine_runner(engine_input)
-        result_hash = compute_result_hash(output)
-        persist_engine_output(db, run.id, output)
-        run.rule_params = output.resolved_rule_params
-        run.executed_batches = output.executed_batches
-        run.invariants = output.invariants
-        run.result_hash = result_hash
-        run.status = "COMPLETED"
-        run.finished_at = utcnow()
+        db.flush()
+        run.snapshot_path = save_snapshot(settings.snapshot_dir, run.id, dataset,
+                                          output.resolved_rule_params, data_version)
+        if output.checkpoint is not None:
+            path = Path(run.snapshot_path).with_suffix('.state.json')
+            path.write_text(json.dumps(output.checkpoint, ensure_ascii=False), encoding='utf-8')
+        persist_engine_output(db, run.id, output, dataset)
         db.commit()
-    except Exception as exc:
+    except Exception:
         db.rollback()
-        failed_run = db.get(Run, run.id)
-        if failed_run is not None:
-            failed_run.status = "FAILED"
-            failed_run.error_message = str(exc)
-            failed_run.finished_at = utcnow()
-            db.commit()
         raise
 
     db.refresh(run)
-    return get_run_detail(db, run.id)
+    return get_run_detail(db, run.id, dataset=dataset)
 
 
 def list_runs(
@@ -389,9 +323,10 @@ def get_run_or_404(db: Session, run_id: int) -> Run:
     return run
 
 
-def get_run_detail(db: Session, run_id: int) -> RunDetailOut:
+def get_run_detail(db: Session, run_id: int, *, dataset: SnapshotDataset | None = None) -> RunDetailOut:
     run = get_run_or_404(db, run_id)
-    dataset, _, _ = load_snapshot(run.snapshot_path)
+    if dataset is None:
+        dataset, _, _ = load_snapshot(run.snapshot_path)
     total_candidates = len(dataset.candidates)
     admitted_candidates = db.scalar(select(func.count(Admission.id)).where(Admission.run_id == run_id)) or 0
     total_initial_quota = (
@@ -405,7 +340,7 @@ def get_run_detail(db: Session, run_id: int) -> RunDetailOut:
         or 0
     )
     names = {s['id']: s['name'] for s in dataset.schools}
-    ledger = _load_prior_state(db, run)
+    ledger = _load_detail_ledger(db, run)
     for state in ledger.plan_states:
         state.update(school_name=names.get(state['school_id']), junior_name=names.get(state['junior_id']),
                      initial=state['initial_quota'], admitted=state['admitted_count'], remain=state['remaining_quota'],

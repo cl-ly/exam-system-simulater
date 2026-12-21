@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.common import UpdatePayload
+
 BATCH_VOLUNTEER_LIMIT: dict[int, int] = {1: 1, 2: 3, 3: 6, 4: 6}
 
 
@@ -22,19 +24,21 @@ class VolunteerCreate(BaseModel):
         return self
 
 
-class VolunteerUpdate(BaseModel):
+class VolunteerUpdate(UpdatePayload):
+    candidate_id: int | None = Field(default=None, gt=0)
+    batch: Literal[1, 2, 3, 4] | None = None
     vol_order: int | None = Field(validation_alias=AliasChoices('seq', 'vol_order'), default=None, ge=1)
     target_school_id: int | None = Field(default=None, gt=0)
 
 
-class VolunteerBatchItem(BaseModel):
+class VolunteerBatchItem(BaseModel, extra="forbid"):
     vol_order: int = Field(validation_alias=AliasChoices('seq', 'vol_order'), ge=1)
     target_school_id: int = Field(gt=0)
 
 
-class VolunteerBatchReplace(BaseModel):
+class VolunteerBatchReplace(BaseModel, extra="forbid"):
     year: int = Field(default=2026, ge=2000, le=2100)
-    items: list[VolunteerBatchItem] = Field(default_factory=list)
+    items: list[VolunteerBatchItem]
 
 
 

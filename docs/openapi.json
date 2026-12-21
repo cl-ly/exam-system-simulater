@@ -35,6 +35,26 @@
         "operationId": "list_schools_api_schools_get",
         "parameters": [
           {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "HIGH",
+                    "JUNIOR"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
             "name": "school_type",
             "in": "query",
             "required": false,
@@ -3257,6 +3277,228 @@
         }
       }
     },
+    "/api/data/template/{entity}": {
+      "get": {
+        "tags": [
+          "data-io"
+        ],
+        "summary": "下载导入模板（CSV/XLSX）",
+        "operationId": "download_template_api_data_template__entity__get",
+        "parameters": [
+          {
+            "name": "entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entity"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "xlsx",
+              "title": "Format"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data/import": {
+      "post": {
+        "tags": [
+          "data-io"
+        ],
+        "summary": "导入基础数据（逐行校验）",
+        "operationId": "import_data_api_data_import_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_data_api_data_import_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data/generate": {
+      "post": {
+        "tags": [
+          "data-io"
+        ],
+        "summary": "生成固定 seed 的虚构数据",
+        "operationId": "generate_data_api_data_generate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerateResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data/inversion/{run_id}": {
+      "get": {
+        "tags": [
+          "data-io"
+        ],
+        "summary": "名额分配倒挂分析",
+        "operationId": "inversion_api_data_inversion__run_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InversionSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/export/{run_id}": {
+      "get": {
+        "tags": [
+          "export"
+        ],
+        "summary": "导出运行结果（xlsx/csv）",
+        "operationId": "export_run_api_export__run_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "xlsx",
+              "title": "Format"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/stats/{run_id}": {
       "get": {
         "tags": [
@@ -4152,8 +4394,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score"
@@ -4164,11 +4405,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "Last Admitted"
+            ]
           }
         },
         "type": "object",
@@ -4185,6 +4424,48 @@
           "last_admitted"
         ],
         "title": "BatchStatOut"
+      },
+      "Body_import_data_api_data_import_post": {
+        "properties": {
+          "entity": {
+            "type": "string",
+            "title": "Entity"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year",
+            "default": 2026
+          },
+          "demo_dirty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demo Dirty"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity"
+        ],
+        "title": "Body_import_data_api_data_import_post"
       },
       "CandidateCreate": {
         "properties": {
@@ -4437,6 +4718,28 @@
       },
       "CandidateRunDetailOut": {
         "properties": {
+          "plan_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Scope"
+          },
+          "ref_plan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Plan Id"
+          },
           "candidate_id": {
             "type": "integer",
             "title": "Candidate Id"
@@ -4663,6 +4966,28 @@
       },
       "CandidateRunSummaryOut": {
         "properties": {
+          "plan_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Scope"
+          },
+          "ref_plan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Plan Id"
+          },
           "candidate_id": {
             "type": "integer",
             "title": "Candidate Id"
@@ -5064,6 +5389,7 @@
             "title": "Tie Seq"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "CandidateUpdate"
       },
@@ -5324,6 +5650,132 @@
         ],
         "title": "CompareVolunteerItem"
       },
+      "GenerateRequest": {
+        "properties": {
+          "scale": {
+            "type": "string",
+            "enum": [
+              "small",
+              "medium",
+              "large"
+            ],
+            "title": "Scale",
+            "default": "small"
+          },
+          "seed": {
+            "type": "integer",
+            "maximum": 999999.0,
+            "minimum": 1.0,
+            "title": "Seed",
+            "default": 2026
+          },
+          "year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Year",
+            "default": 2026
+          },
+          "persist": {
+            "type": "boolean",
+            "title": "Persist",
+            "description": "是否写入数据库；false 仅返回摘要",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "GenerateRequest"
+      },
+      "GenerateResult": {
+        "properties": {
+          "scale": {
+            "type": "string",
+            "enum": [
+              "small",
+              "medium",
+              "large"
+            ],
+            "title": "Scale"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "data_hash": {
+            "type": "string",
+            "title": "Data Hash"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/GenerateSummary"
+          },
+          "persisted": {
+            "type": "boolean",
+            "title": "Persisted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scale",
+          "seed",
+          "year",
+          "data_hash",
+          "summary",
+          "persisted"
+        ],
+        "title": "GenerateResult"
+      },
+      "GenerateSummary": {
+        "properties": {
+          "schools": {
+            "type": "integer",
+            "title": "Schools"
+          },
+          "high_schools": {
+            "type": "integer",
+            "title": "High Schools"
+          },
+          "junior_schools": {
+            "type": "integer",
+            "title": "Junior Schools"
+          },
+          "candidates": {
+            "type": "integer",
+            "title": "Candidates"
+          },
+          "plans": {
+            "type": "integer",
+            "title": "Plans"
+          },
+          "quota_allocations": {
+            "type": "integer",
+            "title": "Quota Allocations"
+          },
+          "qualifications": {
+            "type": "integer",
+            "title": "Qualifications"
+          },
+          "volunteers": {
+            "type": "integer",
+            "title": "Volunteers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "schools",
+          "high_schools",
+          "junior_schools",
+          "candidates",
+          "plans",
+          "quota_allocations",
+          "qualifications",
+          "volunteers"
+        ],
+        "title": "GenerateSummary"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -5425,8 +5877,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score"
@@ -5437,11 +5888,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "Last Admitted"
+            ]
           },
           "plans": {
             "items": {
@@ -5557,8 +6006,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score"
@@ -5569,11 +6017,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "Last Admitted"
+            ]
           },
           "plans": {
             "items": {
@@ -5602,6 +6048,80 @@
           "plans"
         ],
         "title": "HighSchoolRunSummaryOut"
+      },
+      "InversionItem": {
+        "properties": {
+          "school_id": {
+            "type": "integer",
+            "title": "School Id"
+          },
+          "school_code": {
+            "type": "string",
+            "title": "School Code"
+          },
+          "school_name": {
+            "type": "string",
+            "title": "School Name"
+          },
+          "batch": {
+            "type": "integer",
+            "title": "Batch"
+          },
+          "quota_min_score": {
+            "type": "integer",
+            "title": "Quota Min Score"
+          },
+          "unified_min_score": {
+            "type": "integer",
+            "title": "Unified Min Score"
+          },
+          "gap": {
+            "type": "integer",
+            "title": "Gap"
+          }
+        },
+        "type": "object",
+        "required": [
+          "school_id",
+          "school_code",
+          "school_name",
+          "batch",
+          "quota_min_score",
+          "unified_min_score",
+          "gap"
+        ],
+        "title": "InversionItem"
+      },
+      "InversionSummary": {
+        "properties": {
+          "run_id": {
+            "type": "integer",
+            "title": "Run Id"
+          },
+          "total_pairs": {
+            "type": "integer",
+            "title": "Total Pairs"
+          },
+          "inverted_count": {
+            "type": "integer",
+            "title": "Inverted Count"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InversionItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "total_pairs",
+          "inverted_count",
+          "items"
+        ],
+        "title": "InversionSummary"
       },
       "JuniorSchoolQuotaStatOut": {
         "properties": {
@@ -5643,8 +6163,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score"
@@ -5655,11 +6174,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "Last Admitted"
+            ]
           }
         },
         "type": "object",
@@ -6391,8 +6908,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Before Min Score"
@@ -6403,8 +6919,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "After Min Score"
@@ -6415,11 +6930,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "Before Last Admitted"
+            ]
           },
           "after_last_admitted": {
             "anyOf": [
@@ -6427,11 +6940,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "After Last Admitted"
+            ]
           }
         },
         "type": "object",
@@ -6502,8 +7013,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score"
@@ -6514,8 +7024,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score Tie Rank"
@@ -6526,11 +7035,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "Last Admitted"
+            ]
           }
         },
         "type": "object",
@@ -6728,8 +7235,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score"
@@ -6740,8 +7246,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score Tie Rank"
@@ -6752,11 +7257,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "Last Admitted"
+            ]
           },
           "last_admitted_score": {
             "anyOf": [
@@ -6764,8 +7267,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Last Admitted Score"
@@ -6776,8 +7278,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Last Admitted Vol Order"
@@ -6788,8 +7289,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Last Admitted Tie Rank"
@@ -6800,8 +7300,7 @@
                 "type": "string"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Last Admitted Exam No"
@@ -6951,8 +7450,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score"
@@ -6963,8 +7461,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score Tie Rank"
@@ -6975,11 +7472,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "Last Admitted"
+            ]
           },
           "last_admitted_score": {
             "anyOf": [
@@ -6987,8 +7482,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Last Admitted Score"
@@ -6999,8 +7493,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Last Admitted Vol Order"
@@ -7011,8 +7504,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Last Admitted Tie Rank"
@@ -7023,8 +7515,7 @@
                 "type": "string"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Last Admitted Exam No"
@@ -7069,6 +7560,53 @@
       },
       "PlanUpdate": {
         "properties": {
+          "school_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "School Id"
+          },
+          "batch": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "SELF",
+                  "QUOTA_POOL",
+                  "UNIFIED",
+                  "SELF_ENROLL",
+                  "QUOTA"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
           "initial_quota": {
             "anyOf": [
               {
@@ -7094,6 +7632,7 @@
             "title": "Control Line"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "PlanUpdate"
       },
@@ -7263,6 +7802,30 @@
       },
       "QualificationUpdate": {
         "properties": {
+          "candidate_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Id"
+          },
+          "school_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "School Id"
+          },
           "status": {
             "anyOf": [
               {
@@ -7291,6 +7854,7 @@
             "title": "Rank"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "QualificationUpdate"
       },
@@ -7389,16 +7953,57 @@
       },
       "QuotaAllocationUpdate": {
         "properties": {
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          },
+          "school_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "School Id"
+          },
+          "junior_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Junior Id"
+          },
           "initial_quota": {
-            "type": "integer",
-            "minimum": 0.0,
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Initial Quota"
           }
         },
+        "additionalProperties": false,
         "type": "object",
-        "required": [
-          "initial_quota"
-        ],
         "title": "QuotaAllocationUpdate"
       },
       "RuleParamsIn": {
@@ -7915,6 +8520,19 @@
       },
       "RunStatsOut": {
         "properties": {
+          "rule_params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Rule Params"
+          },
+          "inversions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Inversions"
+          },
           "run_id": {
             "type": "integer",
             "title": "Run Id"
@@ -7976,6 +8594,8 @@
         },
         "type": "object",
         "required": [
+          "rule_params",
+          "inversions",
           "run_id",
           "year",
           "mode",
@@ -8267,6 +8887,7 @@
             "title": "Campus"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "SchoolUpdate"
       },
@@ -8652,6 +9273,7 @@
             "title": "Target School Id"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "seq",
@@ -8676,7 +9298,11 @@
             "title": "Items"
           }
         },
+        "additionalProperties": false,
         "type": "object",
+        "required": [
+          "items"
+        ],
         "title": "VolunteerBatchReplace"
       },
       "VolunteerCreate": {
@@ -8825,6 +9451,35 @@
       },
       "VolunteerUpdate": {
         "properties": {
+          "candidate_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Id"
+          },
+          "batch": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch"
+          },
           "seq": {
             "anyOf": [
               {
@@ -8850,6 +9505,7 @@
             "title": "Target School Id"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "VolunteerUpdate"
       }

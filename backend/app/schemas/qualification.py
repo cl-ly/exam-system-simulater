@@ -4,6 +4,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.common import UpdatePayload
+
 
 class QualificationCreate(BaseModel):
     @field_validator('qualified', mode="before", json_schema_input_type=bool | Literal["PASS", "FAIL"])
@@ -26,7 +28,11 @@ class QualificationCreate(BaseModel):
         return self
 
 
-class QualificationUpdate(BaseModel):
+class QualificationUpdate(UpdatePayload):
+    nullable_fields = frozenset({"assess_rank"})
+    candidate_id: int | None = Field(default=None, gt=0)
+    school_id: int | None = Field(default=None, gt=0)
+
     @field_validator('qualified', mode="before", json_schema_input_type=bool | Literal["PASS", "FAIL"])
     @classmethod
     def parse_status(cls, value):

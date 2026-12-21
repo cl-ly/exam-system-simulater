@@ -13,7 +13,7 @@ def post(client, path, **data):
 
 
 def seed(client, adjust=False):
-    data = json.loads(Path(__file__).with_name('golden').joinpath('small_dataset.json').read_text())
+    data = json.loads(Path(__file__).with_name('golden').joinpath('small_dataset.json').read_text(encoding="utf-8"))
     for table in ['schools', 'candidates', 'plans', 'quota_allocations', 'qualifications', 'volunteers']:
         for row in sorted(data[table], key=lambda r: r['id']):
             if adjust and table == 'plans' and row['id'] == 2:
@@ -27,7 +27,7 @@ def test_golden_api(client):
     full = post(client, 'runs')
     assert full['total_candidates'] == 16
     assert len(full['invariants']) == 5 and all(full['invariants'].values())
-    expected = json.loads(Path(__file__).with_name('golden').joinpath('T01.json').read_text())['expected']['admissions']
+    expected = json.loads(Path(__file__).with_name('golden').joinpath('T01.json').read_text(encoding="utf-8"))['expected']['admissions']
     actual = client.get(f"/api/results/{full['id']}/candidates").json()['items']
     assert sorted((c['candidate_id'], c['admit_school_id'], c['admit_batch'], c['admit_vol_seq']) for c in actual if c['admit_school_id']) == sorted((c['candidate_id'], c['school_id'], c['batch'], c['vol_seq']) for c in expected)
     parent = None
@@ -73,7 +73,7 @@ def test_strict_control(client):
 def test_validation_agreement(client, score):
     from app.engine import validate_data
     from app.engine.runner import resolve_rule_params
-    data = json.loads(Path(__file__).with_name('golden').joinpath('small_dataset.json').read_text())
+    data = json.loads(Path(__file__).with_name('golden').joinpath('small_dataset.json').read_text(encoding="utf-8"))
     data['candidates'][0]['total_score'] = score
     expected = not validate_data(data, resolve_rule_params(data))['issues']
     for s in data['schools']:

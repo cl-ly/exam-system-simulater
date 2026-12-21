@@ -29,7 +29,7 @@ def _seed_scenario(client: TestClient) -> dict[str, int]:
     p_h2_b3 = client.post(
         "/api/plans", json={"year": 2026, "school_id": h2["id"], "batch": 3, "initial_quota": 2}
     ).json()
-    # H3 has batch 4 (quota 2) -> nobody applies -> must report "无"
+    # H3 has batch 4 (quota 2) -> nobody applies -> must report null
     p_h3_b4 = client.post(
         "/api/plans", json={"year": 2026, "school_id": h3["id"], "batch": 4, "initial_quota": 2}
     ).json()
@@ -168,7 +168,7 @@ def test_full_vs_batch_execution_and_four_dimension_queries(client: TestClient) 
     assert c4_detail["traces"][0]["reason_code"] == "QUOTA_FULL"
     assert c4_detail["traces"][1]["reason_code"] == "ADMITTED"
 
-    # 4. Dimension 2: Plans & Stats (min_score vs last_admitted, plus "无" for empty plan)
+    # 4. Dimension 2: Plans & Stats (min_score vs last_admitted, plus null for empty plan)
     p_h2 = client.get(f"/api/runs/{run_id}/plans/{ids['p_h2_b3']}").json()
     assert p_h2["min_score"] == 690
     assert p_h2["last_admitted"]["name"] == "乙710"
@@ -179,11 +179,11 @@ def test_full_vs_batch_execution_and_four_dimension_queries(client: TestClient) 
 
     p_h3 = client.get(f"/api/runs/{run_id}/plans/{ids['p_h3_b4']}").json()
     assert p_h3["admitted_count"] == 0
-    assert p_h3["min_score"] == "无"
-    assert p_h3["min_score_tie_rank"] == "无"
-    assert p_h3["last_admitted"] == "无"
-    assert p_h3["last_admitted_score"] == "无"
-    assert p_h3["last_admitted_vol_order"] == "无"
+    assert p_h3["min_score"] is None
+    assert p_h3["min_score_tie_rank"] is None
+    assert p_h3["last_admitted"] is None
+    assert p_h3["last_admitted_score"] is None
+    assert p_h3["last_admitted_vol_order"] is None
 
     # Check rollover into H1 batch 3: initial=1 + b1_leftover(1) + b2_j2_leftover(1) = effective 3
     p_h1_b3 = client.get(f"/api/runs/{run_id}/plans/{ids['p_h1_b3']}").json()

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api } from '@/api/client'
+import { fetchAllPages } from '@/api/adapter'
 import { isMockEnabled, setMockEnabled } from '@/api/mock'
 
 export const useAppStore = defineStore('app', () => {
@@ -29,18 +30,17 @@ export const useAppStore = defineStore('app', () => {
     loadingRuns.value = true
     const task = (async () => {
       try {
-        const res = await api.listRuns()
+        const records = await fetchAllPages(api.listRuns)
         if (mockMode.value !== currentMode) return
-        runs.value = res.items || []
+        runs.value = records
         if ((!activeRunId.value || !runs.value.some((r) => r.id === activeRunId.value)) && runs.value.length > 0) {
           activeRunId.value = runs.value[0].id
         } else if (runs.value.length === 0) {
           activeRunId.value = null
         }
       } catch {
-        if (mockMode.value !== currentMode) return
-        runs.value = []
-        activeRunId.value = null
+        // 请求失败时保留上一次成功加载的记录。
+        return
       } finally {
         if (runsPromise === task) {
           runsPromise = null
@@ -51,6 +51,16 @@ export const useAppStore = defineStore('app', () => {
     })()
     runsPromise = task
     return task
+  }
+
+  async function findRun(id) {
+    const cached = runs.value.find(run => run.id === id)
+    if (cached) return cached
+    const mode = mockMode.value
+    const record = await api.getRun(id)
+    if (mode !== mockMode.value || record?.id !== id) return null
+    if (!runs.value.some(run => run.id === id)) runs.value.push(record)
+    return record
   }
 
   function setActiveRun(id) {
@@ -64,6 +74,7 @@ export const useAppStore = defineStore('app', () => {
     loadingRuns,
     toggleMock,
     refreshRuns,
+    findRun,
     setActiveRun
   }
 })

@@ -7,6 +7,7 @@ from app.models import Candidate, Plan, Qualification, QuotaAllocation, School, 
 from app.schemas.candidate import CandidateCreate, CandidateOut, CandidateUpdate
 from app.schemas.common import PaginatedResponse
 from app.schemas.plan import (
+    BATCH_CATEGORY_MAP,
     PlanCreate,
     PlanOut,
     PlanUpdate,
@@ -93,6 +94,8 @@ def update_school(db: Session, school_id: int, data: SchoolUpdate) -> SchoolOut:
     updates = data.model_dump(exclude_unset=True)
     for k, v in updates.items():
         setattr(obj, k, v)
+    if obj.school_type == "JUNIOR" and any(updates.get(k) is not None for k in ("unified_batch", "high_school_tier")):
+        raise DomainValidationError("初中不允许设置高中批次或类别")
     if obj.school_type == "HIGH":
         if obj.unified_batch not in (3, 4):
             raise DomainValidationError("高中必须设置 unified_batch 为 3 或 4")
@@ -342,6 +345,29 @@ def update_plan(db: Session, plan_id: int, data: PlanUpdate, settings: Settings)
     if obj is None:
         raise NotFoundError(f"招生计划 {plan_id} 不存在")
     updates = data.model_dump(exclude_unset=True)
+    batch = updates.get("batch", obj.batch)
+    school_id = updates.get("school_id", obj.school_id)
+    expected = BATCH_CATEGORY_MAP[batch]
+    if updates.get("category", expected) != expected:
+        raise DomainValidationError("计划类别与批次不一致")
+    updates["category"] = expected
+    if (school_id, batch) != (obj.school_id, obj.batch):
+        school = db.get(School, school_id)
+        if school is None or school.school_type != "HIGH" or school.unified_batch != (4 if batch == 4 else 3):
+            raise DomainValidationError("目标高中与计划批次不匹配")
+        if batch == 1 and school.self_recruit_flag is False:
+            raise DomainValidationError("目标高中未启用自主招生")
+        if db.scalar(select(QuotaAllocation.id).where(QuotaAllocation.plan_id == obj.id).limit(1)):
+            raise DomainValidationError("已有名额分配，不能更改计划所属高中或批次")
+        if db.scalar(select(Volunteer.id).where(Volunteer.year == obj.year,
+                Volunteer.target_school_id == obj.school_id, Volunteer.batch == obj.batch).limit(1)):
+            raise DomainValidationError("原计划已有考生填报，请先调整志愿")
+        if obj.batch == 1 and db.scalar(select(Qualification.id).where(
+                Qualification.year == obj.year, Qualification.school_id == obj.school_id).limit(1)):
+            raise DomainValidationError("原计划已有自招资格，请先调整资格")
+        if obj.batch == 3 and db.scalar(select(Plan.id).where(Plan.year == obj.year,
+                Plan.school_id == obj.school_id, Plan.batch.in_([1, 2])).limit(1)):
+            raise DomainValidationError("原第三批计划仍需接收第一、二批结转")
     if "control_line" in updates and updates["control_line"] is not None:
         if updates["control_line"] > settings.max_total_score:
             raise DomainValidationError(f"计划控制线超过总分上限 {settings.max_total_score}")
@@ -480,22 +506,21 @@ def update_quota_allocation(
     obj = db.get(QuotaAllocation, allocation_id)
     if obj is None:
         raise NotFoundError(f"名额分配记录 {allocation_id} 不存在")
-    plan = db.get(Plan, obj.plan_id)
-    assert plan is not None
-    other_sum = (
-        db.scalar(
-            select(func.coalesce(func.sum(QuotaAllocation.initial_quota), 0)).where(
-                QuotaAllocation.plan_id == obj.plan_id,
-                QuotaAllocation.id != obj.id,
-            )
-        )
-        or 0
-    )
-    if other_sum + data.initial_quota > plan.initial_quota:
-        raise DomainValidationError(
-            f"更新后初中名额之和 ({other_sum + data.initial_quota}) 超过第二批总池容 ({plan.initial_quota})"
-        )
-    obj.initial_quota = data.initial_quota
+    plan = db.get(Plan, data.plan_id or obj.plan_id)
+    if plan is None or plan.batch != 2 or plan.year != obj.plan.year:
+        raise DomainValidationError("名额分配须关联同年度第二批计划")
+    if data.school_id is not None and data.school_id != plan.school_id:
+        raise DomainValidationError("高中与目标计划不一致")
+    junior = db.get(School, data.junior_id or obj.junior_id)
+    if junior is None or junior.school_type != "JUNIOR":
+        raise DomainValidationError("名额分配的初中无效")
+    quota = data.initial_quota if data.initial_quota is not None else obj.initial_quota
+    other_sum = db.scalar(select(func.sum(QuotaAllocation.initial_quota)).where(
+        QuotaAllocation.plan_id == plan.id, QuotaAllocation.id != obj.id)) or 0
+    if other_sum + quota > plan.initial_quota:
+        raise DomainValidationError(f"更新后初中名额之和 ({other_sum + quota}) 超过第二批总池容 ({plan.initial_quota})")
+    obj.plan_id, obj.school_id, obj.junior_id = plan.id, plan.school_id, junior.id
+    obj.initial_quota = quota
     _commit_or_conflict(db, "更新名额分配失败")
     db.refresh(obj)
     return _to_quota_out(db, obj)
@@ -611,6 +636,14 @@ def update_qualification(
     updates = data.model_dump(exclude_unset=True)
     for k, v in updates.items():
         setattr(obj, k, v)
+    candidate = db.get(Candidate, obj.candidate_id)
+    if candidate is None or candidate.year != obj.year:
+        raise DomainValidationError("自招资格须关联同年度考生")
+    school = db.get(School, obj.school_id)
+    if (school is None or school.unified_batch != 3 or school.self_recruit_flag is False
+            or not db.scalar(select(Plan.id).where(Plan.school_id == obj.school_id,
+                                                  Plan.year == obj.year, Plan.batch == 1))):
+        raise DomainValidationError("目标学校没有可用的第一批自招计划")
     if obj.qualified and obj.assess_rank is None:
         raise DomainValidationError("通过自主招生资格时必须提供 assess_rank")
     _commit_or_conflict(db, "更新自招资格失败：校内考核排名重复")
@@ -739,14 +772,25 @@ def update_volunteer(db: Session, volunteer_id: int, data: VolunteerUpdate) -> V
     if obj is None:
         raise NotFoundError(f"志愿 {volunteer_id} 不存在")
     updates = data.model_dump(exclude_unset=True)
-    if "target_school_id" in updates:
-        school = db.get(School, updates["target_school_id"])
-        if school is None or school.school_type != "HIGH":
-            raise DomainValidationError(f"目标学校 {updates['target_school_id']} 不存在或非高中")
-    if "vol_order" in updates:
-        limit = BATCH_VOLUNTEER_LIMIT[obj.batch]
-        if updates["vol_order"] > limit:
-            raise DomainValidationError(f"第 {obj.batch} 批志愿序号不能超过 {limit}")
+    cid = updates.get("candidate_id", obj.candidate_id)
+    batch = updates.get("batch", obj.batch)
+    target = updates.get("target_school_id", obj.target_school_id)
+    order = updates.get("vol_order", obj.vol_order)
+    candidate = db.get(Candidate, cid)
+    if candidate is None or candidate.year != obj.year:
+        raise DomainValidationError("志愿须关联同年度考生")
+    if not db.scalar(select(Plan.id).where(Plan.school_id == target, Plan.year == obj.year, Plan.batch == batch)):
+        raise DomainValidationError("目标学校没有该批次招生计划")
+    if order > BATCH_VOLUNTEER_LIMIT[batch]:
+        raise DomainValidationError("志愿序号超出目标批次限制")
+    # Both the source and destination must remain contiguous after a move.
+    for owner, group in {(obj.candidate_id, obj.batch), (cid, batch)}:
+        orders = list(db.scalars(select(Volunteer.vol_order).where(Volunteer.year == obj.year,
+            Volunteer.candidate_id == owner, Volunteer.batch == group, Volunteer.id != obj.id)))
+        if (owner, group) == (cid, batch):
+            orders.append(order)
+        if sorted(orders) != list(range(1, len(orders) + 1)):
+            raise DomainValidationError("调整后志愿序号必须从 1 连续排列，请使用整批替换调整顺序")
     for k, v in updates.items():
         setattr(obj, k, v)
     _commit_or_conflict(db, "更新志愿失败：同批次重复志愿或序号冲突")

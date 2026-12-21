@@ -1,36 +1,33 @@
 # 简化广州中考公办高中录取模拟系统
 
-用虚构的学校、招生计划和考生志愿模拟广州中考的四批录取。可以逐轮查看名额变化，追踪考生落选原因，再调整一名考生的志愿，比较两次投档结果。系统采用课程简化规则。
+用虚构的学校、招生计划和考生志愿模拟广州中考四批录取。支持逐批查看名额变化、追踪考生落选原因、调整志愿做 A/B 对照，并提供模板下载、逐行校验导入、固定种子生成与结果导出。系统采用课程简化规则。
 
-**课堂演示建议使用前端 Mock 仿真。** 该模式内置 16 人样例，可直接体验完整投档和两个滑档案例。需要保存数据、检查快照或调试接口时，使用 [FastAPI 后端](#后端联调)。
+## 快速启动
 
-## 快速演示
+### 1. 前端演示（Mock 模式）
 
-安装 Node.js 20+ 和 npm 10+，在仓库根目录执行。
+安装 Node.js 20+ 与 npm 10+，在仓库根目录执行：
 
 ```sh
 npm --prefix frontend ci
 npm --prefix frontend run dev -- --host 127.0.0.1
 ```
 
-打开 [数据与计划](http://127.0.0.1:5173/data)，确认顶栏显示 **Mock 仿真**。如果端口已占用，以终端打印的地址为准。演示数据保存在页面内存中，刷新会恢复初始样例。
+打开 [数据与计划](http://127.0.0.1:5173/data)，确认顶栏处于 **Mock 仿真**。数据保存在页面内存中，刷新恢复初始样例。
 
-| 页面 | 操作 | 核对结果 |
+| 页面 | 路径 | 说明 |
 | --- | --- | --- |
-| 数据与计划 `/data` | 查看学校、考生、计划和志愿 | 2 所初中、4 所高中、16 名考生、12 个名额 |
-| 投档控制台 `/run` | 保留默认参数，点“运行前体检”和“完整一键运行” | 四批分别录取 1、3、5、2 人，五项约束通过 |
-| 结果与统计 `/results` | 查看统计和考生轨迹 | 录取 11 人，未录取 5 人，计划完成率 11 ÷ 12 ≈ 91.7% |
-| 滑档 A/B 对照 `/cases` | 选择案例，查看志愿调整前后的投档日志 | 林乙调整志愿顺序后获录取，周悦补填第四批后获录取 |
+| 首页 | `/` | 模拟入口、滑档案例与最近记录 |
+| 数据与计划 | `/data` | 6 类实体 CRUD、模板下载、批量导入校验、固定 seed 生成 |
+| 投档控制台 | `/run` | 规则参数、运行前体检、完整/按批续跑、5 条不变量与结转流水 |
+| 结果与统计 | `/results` | 总体指标、分数分布、学校/计划/初中/轨迹查询、倒挂清单、导出 |
+| 滑档 A/B 对照 | `/cases` | 两个内置案例与改志愿重跑对比 |
 
-**为什么 690 分能先于 710 分录取？** 默认第一梯度线为 712 分，梯度间隔为 40 分，最低控制线为 492 分。陈甲和林乙同在第二梯度。陈甲把执信实验高中填在第一志愿，先获得了唯一的名额。林乙原来填在第二志愿，改到第一志愿后，两人同轮竞争，林乙以 710 分胜出。详见[逐轮推演](docs/manual_dry_run.md)和[演示脚本](docs/demo_script.md)。
+默认 16 人样例（`L=492`、`G1=712`、`Δ=40`）：总计划 **12**、录取 **11**（四批 1 / 3 / 5 / 2）、未录取 **5**、完成率 **91.7%**。陈甲（690）与林乙（710）同属第二梯度，陈甲第一志愿先录执信，林乙第二志愿滑档；林乙改为第一志愿后反超。
 
-演示模式支持导入 UTF-8 CSV 或 XLSX 首张工作表，导出 CSV。可在“生成虚构数据”中选择 16 人或 2000 人。生成会替换当前基础数据，保留本次会话的历史运行。
+### 2. 真实后端（FastAPI + SQLite）
 
-## 后端联调
-
-后端使用 Python 3.11+、FastAPI 和 SQLAlchemy，默认数据库为 SQLite。首次启动或数据库迁移有更新时，先执行 `alembic upgrade head`。本地快捷脚本 `start.bat` 和 `scripts/start.sh` 只负责启动服务，使用前需在相应的 Python 环境中安装依赖并完成迁移。
-
-在仓库根目录打开新终端，按平台选择一组命令。
+需要 Python 3.11+。首次启动先执行迁移（当前为 `0003`，共 12 张表）：
 
 **Windows PowerShell**
 
@@ -52,35 +49,60 @@ python3 -m venv .venv
 .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-打开 [API 文档](http://127.0.0.1:8000/docs)，调用 [学校列表](http://127.0.0.1:8000/api/schools) 确认业务表可读。新建数据库没有演示数据。保持后端运行，按“快速演示”启动前端，将顶栏切换到 **真实后端**。按学校、考生、招生计划、第二批名额分配、自主招生资格、志愿的顺序录入数据。
+可选写入默认 16 人演示集（幂等）：
 
-**Docker Compose** 可在仓库根目录执行 `docker compose up --build -d`。容器启动时执行数据库迁移，[前端](http://127.0.0.1:8080/) 默认连接真实后端。用 `docker compose down` 停止服务并保留数据卷。端口和环境变量见[部署说明](docs/deploy.md)。
+```sh
+python scripts/seed_demo.py
+```
 
-## 真实后端的已知限制
+接口文档见 [Swagger UI](http://127.0.0.1:8000/docs)。已实现：
+- 基础数据 6 类实体 CRUD 与运行前体检（`POST /api/runs/validate`）
+- 模板下载（`GET /api/data/template/{entity}?format=csv|xlsx`）、批量导入与整批回滚（`POST /api/data/import`，含 `demo_dirty=true`）、固定 seed 生成（`POST /api/data/generate`，已有运行记录时返回 409 保护历史快照）
+- 完整与分批续跑（支持 `AUTO_TOP_10` 检查点 `.state.json` 续跑、五条不变量校验）、历史考生 `candidate_result` 数据库分页索引
+- 四维结果查询、统计看板（含 `rule_params`、`inversions`，无人录取返回 `null`）、滑档对照（限定 `FULL` 基准、`replace_all_batches: true`）
+- 流式导出（`GET /api/export/{run_id}?format=xlsx|csv`）与学校级倒挂分析（`GET /api/data/inversion/{run_id}`）
 
-- 模板下载、文件导入、虚构数据生成和结果导出接口尚未接通。文件演示请使用 Mock 仿真。
-- 统计页部分字段为空，完成率可能将比例直接显示为百分数。以样例为例，接口的 `0.9167` 应显示为约 `91.7%`。计划名单、考生轨迹与对照页仍需核对接口字段。
-- 志愿对照应使用已完成四批的基准。只跑一批就对照会把后续录取计入变化。通过 API 整体替换志愿时传入 `replace_all_batches: true`，否则空列表会保留原志愿。
-- 自动计算第一梯度线后，续跑可能返回 `RULES_CHANGED`。复现默认样例时可手动指定 712 分。
+### 3. Docker Compose / 一键脚本
 
-## 测试与资料
+```sh
+docker compose up --build -d
+```
 
-前端使用 Vue 3、Vite、Element Plus 和 ECharts。在仓库根目录安装前端依赖后执行测试和构建。
+前端 `http://127.0.0.1:8080/` 默认连接真实后端 `8000`。本地也可使用 `scripts/start.ps1` 或 `scripts/start.sh`。详见[部署说明](docs/deploy.md)。
+
+## 测试与压测
+
+前端（`29` 项通过，Vite 生产构建通过）：
 
 ```sh
 npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
-后端在 `backend` 目录使用已安装开发依赖的虚拟环境。用 UTF-8 读取中文样例，避免 Windows 默认编码导致解码失败。
+后端（Windows 默认编码可直接运行，`168 passed, 5 deselected`）：
 
-| 环境 | 测试命令 |
-| --- | --- |
-| Windows PowerShell | `.\.venv\Scripts\python.exe -X utf8 -m pytest -q` |
-| macOS / Linux | `.venv/bin/python -X utf8 -m pytest -q` |
+```sh
+cd backend
+python -m pytest -q
+# 大规模与并发分页压测（5 项单独执行）
+python -X utf8 -m pytest tests/test_scale_perf.py tests/test_concurrent_pages.py -m perf -q -s
+```
 
-- [规则引擎](backend/app/engine/) · [数据库设计](docs/database_er.md) · [接口定义](docs/openapi.json)
-- [16 人样例](backend/tests/golden/small_dataset.json) · [预期结果](backend/tests/golden/T01.json) · [测试对照](docs/test_comparison.md)
-- [设计报告](docs/design_report.md) · [提交清单](docs/submission_checklist.md)
+SQLite WAL 实测基线（详见 [压测报告](docs/data_perf_report.md) 与 [原始数据](data/perf_results.json)）：
+- `3000` 考生（计划 `2850`）：生成 `0.0115s` / 哈希 `0.0218s` / 入库 `0.3571s` / 引擎投档 `0.0926s`（录取 `2664`）
+- `150000` 考生（计划 `142500`）：生成 `0.5666s` / 哈希 `1.0506s`
+- `150000` 合成结果分页（8 客户端 100 请求）：`p50=48.1ms` / `p95=62.8ms` / `max=68.1ms`
 
-功能开发使用 `feat/<模块>` 分支，通过 PR 合入 `dev`。集成验证通过后，再由 `dev` 向 `main` 提交 PR。
+## 已知边界
+
+- `150000` 规模的批量入库与完整投档、PostgreSQL 对比及 Docker 干净环境复现尚未实测。
+- 后端 `GET /api/data/inversion/{run_id}` 按高中聚合第 2 批最低分；前端看板当前按 `(高中, 初中)` 维度展示倒挂。
+
+## 文档与基准
+
+- [规则说明](docs/rules.md) · [数据库 ER（12 表）](docs/database_er.md) · [OpenAPI 契约](docs/openapi.json)
+- [16 人黄金集](backend/tests/golden/small_dataset.json) · [可导入演示集](data/demo/README.md) · [逐轮推演](docs/manual_dry_run.md) · [预期对照](docs/test_comparison.md)
+- [设计报告](docs/design_report.md)（[Word 脱敏版](docs/design_report.docx)） · [演示脚本](docs/demo_script.md) · [压测报告](docs/data_perf_report.md) · [提交清单](docs/submission_checklist.md)
+- 黄金基准标签：`golden-frozen`（`7a925fd`）。
+
+功能开发走 `feat/<模块>` 分支提 PR 合入 `dev`，验证后由 `dev` 向 `main` 提 PR。

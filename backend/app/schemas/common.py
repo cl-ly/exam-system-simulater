@@ -1,12 +1,27 @@
-from typing import Generic, Literal, TypeVar
+from typing import ClassVar, Generic, TypeVar
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, model_validator
 
 T = TypeVar("T")
 
-NO_ADMISSION_LABEL: Literal["无"] = "无"
-IntOrNoAdmission = int | Literal["无"]
-StrOrNoAdmission = str | Literal["无"]
+NO_ADMISSION_LABEL = None
+IntOrNoAdmission = int | None
+StrOrNoAdmission = str | None
+
+
+class UpdatePayload(BaseModel):
+    """A PUT may omit fields, but must not silently discard or null them."""
+    model_config = ConfigDict(extra="forbid")
+    nullable_fields: ClassVar[frozenset[str]] = frozenset()
+
+    @model_validator(mode="after")
+    def validate_changes(self):
+        if not self.model_fields_set:
+            raise ValueError("请至少提供一个可更新字段")
+        for name in self.model_fields_set - self.nullable_fields:
+            if getattr(self, name) is None:
+                raise ValueError(f"{name} 不可为空")
+        return self
 
 
 class PaginatedResponse(BaseModel, Generic[T]):

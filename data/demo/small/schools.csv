@@ -1,0 +1,7 @@
+﻿code,name,type,unified_batch,self_recruit_flag
+J1,越秀第一中学（初中）,JUNIOR,,false
+J2,海珠第二中学（初中）,JUNIOR,,false
+H1,广雅示范高中,HIGH,3,true
+H2,执信实验高中,HIGH,3,false
+H3,东山公办高中,HIGH,4,false
+H4,南沙示范高中,HIGH,3,false

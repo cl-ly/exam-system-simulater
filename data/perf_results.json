@@ -1,0 +1,18 @@
+{
+  "3000": {
+    "generate_s": 0.0115,
+    "hash_s": 0.0218,
+    "total_quota": 2850,
+    "sha256": "2526320f55e18855aa237ee542c1880d02b14e48ceb397a88b58dfc9204ad86e",
+    "persist_sqlite_wal_s": 0.3571,
+    "engine_simulate_s": 0.0926,
+    "admitted": 2664,
+    "invariants_ok": true
+  },
+  "150000": {
+    "generate_s": 0.5666,
+    "hash_s": 1.0506,
+    "total_quota": 142500,
+    "sha256": "2042f0410e0a7009846c70c214192221405d6b1f643e100507f2cc4bc03e983f"
+  }
+}
