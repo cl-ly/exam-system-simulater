@@ -1,3 +1,4 @@
+import time
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
@@ -62,4 +63,42 @@ def test_analysis_queue_preserves_light_reads(test_settings, monkeypatch):
         finally:
             release.set()
         assert all(p.result(timeout=10).is_success for p in [stats, *pages])
+        assert client.app.state.analysis_pending == 0
+
+
+def test_failed_write_releases_lock(test_settings):
+    with TestClient(create_app(test_settings)) as first, TestClient(create_app(test_settings)) as second:
+        seed(first)
+        bad = first.post('/api/runs', json={'mode': 'BATCH', 'target_batch': 3})
+        assert bad.status_code == 422
+        assert post(second, 'runs')['status'] == 'SUCCESS'
+
+
+def test_analysis_queue_overflow_returns_503(test_settings, monkeypatch):
+    test_settings.analysis_concurrency = 1
+    started, release = Event(), Event()
+    original = query_service.get_run_stats
+
+    def slow_stats(db, run_id):
+        started.set()
+        assert release.wait(15)
+        return original(db, run_id)
+
+    with TestClient(create_app(test_settings)) as client, ThreadPoolExecutor(max_workers=12) as pool:
+        seed(client)
+        rid = post(client, 'runs')['id']
+        monkeypatch.setattr(query_service, 'get_run_stats', slow_stats)
+        active = pool.submit(client.get, f'/api/stats/{rid}')
+        try:
+            assert started.wait(5)
+            queued = [pool.submit(client.get, f'/api/results/{rid}/schools') for _ in range(8)]
+            deadline = time.monotonic() + 5
+            while client.app.state.analysis_pending < 9 and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert client.app.state.analysis_pending == 9
+            overflow = client.get(f'/api/results/{rid}/plans')
+            assert overflow.status_code == 503 and overflow.headers['retry-after'] == '2'
+        finally:
+            release.set()
+        assert all(p.result(timeout=10).is_success for p in [active, *queued])
         assert client.app.state.analysis_pending == 0

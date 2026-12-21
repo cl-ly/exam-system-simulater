@@ -26,10 +26,13 @@ def database_writer(engine):
             try:
                 lock.execute('BEGIN IMMEDIATE')
             except sqlite3.OperationalError as exc:
-                if exc.sqlite_errorcode in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                if (getattr(exc, 'sqlite_errorcode', 0) & 0xFF) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
                     raise busy() from exc
                 raise
-            yield
+            try:
+                yield
+            finally:
+                lock.rollback()
     else:
         # Separate transaction: service-level commits cannot release this guard.
         with engine.begin() as conn:

@@ -14,7 +14,7 @@ uvicorn app.main:app --reload
 
 `app/models` 定义 6 张基础数据表与 5 张运行结果表及 1 张考生分页索引表。`app/services/team_engine.py` 将数据库快照转换为团队引擎输入，并将录取、志愿日志和结转记录映射回数据库。按批续跑读取父快照和引擎状态，仅执行下一批（旧版无状态文件时重建父状态）；不会读取后续修改的基础数据。
 
-`/api/runs` 管理模拟，`/api/results/{run_id}` 下提供考生、计划、高中及初中查询，`/api/stats/{run_id}` 返回统计。前端的文件导入、导出和数据生成接口不在本模块内。
+`/api/runs` 管理模拟，`/api/results/{run_id}` 下提供考生、计划、高中及初中查询，`/api/stats/{run_id}` 返回统计；模板下载、批量导入、固定种子生成、结果导出与倒挂分析由 `app/data_io` 与 `/api/data/*`、`/api/export/{run_id}` 提供。
 
 ## 并发与大数据实验
 
