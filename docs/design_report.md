@@ -24,7 +24,7 @@
 
 **已实现基本功能**：四批（自主招生、名额分配、第三批统招、第四批统招）投档模拟；梯度带、控制线、同分序号、名额隔离、余额结转；录取名单、计划完成、结转流水、考生轨迹与统计查询；高分滑档 A/B 对照；6 类基础数据模板下载、逐行校验导入、固定 seed 三档生成、流式结果导出与学校级倒挂分析接口（真实后端 `data_io/` 已接入）。
 
-**额外实现功能（扩展功能）**：五条系统不变量自动校验（唯一录取、不超名额、资格合规、名额守恒、账实一致）；T01–T14 黄金用例回归（已打 `golden-frozen` 标签）与 126 项后端 pytest（Windows 默认编码全绿）；统计口径（最低录取分、末位考生总分/志愿号/同分序号，无人录取返回 `null`/展示「无」）；计划切分生产实现（10%/50%/40%，向下取整）；续跑检查点（`.state.json`）、规则变更/跳批/独立快照摘要拦截；`candidate_result` 数据库分页索引；结转防重校验；前端 Mock 演示引擎可离线演示。
+**额外实现功能（扩展功能）**：五条系统不变量自动校验（唯一录取、不超名额、资格合规、名额守恒、账实一致）；T01–T14 黄金用例回归（已打 `golden-frozen` 标签）与 168 项后端 pytest（Windows 默认编码全绿）；统计口径（最低录取分、末位考生总分/志愿号/同分序号，无人录取返回 `null`/展示「无」）；计划切分生产实现（10%/50%/40%，向下取整）；续跑检查点（`.state.json`）、规则变更/跳批/独立快照摘要拦截；`candidate_result` 数据库分页索引；结转防重校验；前端 Mock 演示引擎可离线演示。
 
 **学生自评主要亮点**：规则引擎为纯函数、可重复运行（同参数两次 FULL 与逐批 1→4 结果完全一致）；黄金期望来自人工推演并冻结（`golden-frozen`），不以程序输出反填期望；不变量在 6 组规则变体下恒成立；引擎按梯度/志愿/计划池分桶索引；`data_io` 生成的 `small` 演示集与黄金集完全一致，覆盖外键保护（409）与整批回滚；前后端已完成 `AUTO_TOP_10` 续跑、滑档 `FULL` 基准拦截与数据库分页联调。
 
@@ -118,7 +118,7 @@ docs/       设计、推演、对照、部署、演示文档
 | `batch1.py` | 第一批自招：资格 / 控制线 / 排名 |
 | `batch234.py` | 第二～四批：梯度→志愿→总分排序；第二批名额隔离；按档/志愿/计划池分桶索引 |
 | `rollover.py` | INIT_ADJUST / BATCH1_ROLLOVER / BATCH2_ROLLOVER；显式防重结转校验 |
-| `invariants.py` | 五条不变量断言（含余额与未录取人数核对） |
+| `invariants.py` | 五条不变量断言（含逐计划/学校/批次明细、结转流水与余额核对） |
 | `runner.py` | `run_full` / `run_batches`（参数解析、续跑与批次校验、快照 `data_version`） |
 | `validation.py` | 基础数据与规则校验（issue 带 row / entity / id 定位） |
 | `results.py` | 考生级结果与原因码派生（PENDING / NO_VOLUNTEER 等） |
@@ -132,7 +132,8 @@ docs/       设计、推演、对照、部署、演示文档
 - 第一批：资格 PASS → 总分 ≥ L → 达计划控制线 → 校内考核排名升序录至满额；无资格 NO_QUALIFICATION、未达线 BELOW_CONTROL、排名靠后 RANK_INSUFFICIENT。
 - 第二～四批：外层固定为「梯度带 → 志愿序 → 计划池」；第二批额外按 junior 隔离名额（无名额 NOT_IN_POOL）。同分排序 `key=(-total_score, tie_seq)`。T13 验证「跨梯度多志愿优先」：高梯度第 6 志愿早于低梯度第 1 志愿。实现先按 `(band, vol, plan)` 分桶排序再按同一顺序消费，避免逐计划扫描全体考生。
 - 结转：批末先 BATCH1 后 BATCH2，目标为本校 batch=3 的 PLAN 状态；初始化对「第二批总额 − 已分配」执行 INIT_ADJUST；`transferred_out` 非 0 或同源同因重复时 `_assert_transfer_allowed` 报错，流水键集合保证 O(1) 防重；恢复父状态时若流水条数不等于唯一键数抛 `TransferError`。
-- 五条不变量：`unique_admission`、`no_over_capacity`、`valid_admission`、`plan_conservation`、`stats_consistent`（admitted 合计 == 明细条数；remain 合计 == effective − out − admitted；未录取人数 == 考生数 − 录取数）。
+- 五条不变量：`unique_admission`、`no_over_capacity`、`valid_admission`、`plan_conservation`、`stats_consistent`；除总量核对外，逐计划/学校/批次核对 `admitted` 与录取明细，校验录取 `score/tie_seq/batch/plan_scope/计划学校与类别`，并核对结转流水与来源/目标计划状态、`INIT_ADJUST` 初始化回补与明细不超有效名额；`remain` 合计 == effective − out − admitted，未录取人数 == 考生数 − 录取数。
+- 预检/引擎同口径：`runs/validate` 与正式运行共用 `prepare_engine_input` 的字段别名/默认值归一化及 `validate_data` 语义校验；`validation_service` 保留结构校验（ID、空数据等），并补齐学校/考生姓名、名额分配正整数、自招标记、FAIL 资格排名等与引擎一致的规则；新增 `test_engine_audit.py` 22 项回归。
 - 续跑校验：全新 BATCH 只能从第 1 批开始（或 FULL 一次跑完）；续跑只能执行 `completed_batch + 1`；越界/跳批/回退/对已完成运行续跑 → `ValidationError(INVALID_BATCH)`；续跑改规则参数 → `ValidationError(RULES_CHANGED)`；引擎独立计算业务数据摘要（忽略输入自带的 `data_version` 字段），与父状态不一致 → `DATA_VERSION_MISMATCH`；非法规则参数统一转 `ValidationError`。
 - 日志与统计：ADMIT/SKIP 全量记录批次、档位、志愿、计划、余额；低于 L 的 `BELOW_L` 统一在第一批结束后补记，使 FULL 与逐批运行日志顺序一致；最低录取分与末位考生分别按 `min(score)` 与 `max(admit_order)` 计算，无人录取返回 null（展示为「无」）。
 
@@ -141,6 +142,7 @@ docs/       设计、推演、对照、部署、演示文档
 - 12 张表（Alembic 迁移 `0003`）：`school` / `candidate` / `plan` / `quota_allocation` / `qualification` / `volunteer` / `run` / `run_plan_state` / `admission` / `admission_log` / `transfer_log` / `candidate_result`（不可变考生分页索引表，与录取流水同事务写入，历史运行按 SQL 排序分页）。
 - 接口：`POST /api/runs/validate`（运行前体检，校验在落库前完成，避免僵尸记录）、`POST /api/runs`（FULL / BATCH，`parent_run_id`，`AUTO_TOP_10` 经 `.state.json` 检查点恢复父状态续跑）、四维查询（考生轨迹/计划/高中/初中，`/api/schools` 兼容 `type`/`school_type`）、`POST /api/cases/compare`（限定 `FULL` 基准、支持 `replace_all_batches: true` 全量清空志愿）、`data_io` 模板/导入/生成/导出/倒挂分析；最新契约见 `docs/openapi.json`（42 个路径）。
 - 统计口径：分列最低录取分与末位考生（总分/志愿号/同分序号），无人录取统一返回 `null`（前端展示为「无」）；`/api/stats/{run_id}` 含 `rule_params` 与按初中派生的 `inversions`。
+- 并发与一致性（PR #32/#34）：API 写操作启用跨实例互斥（SQLite `.writer.sqlite3` / PostgreSQL 咨询锁，冲突返回 `503` + `Retry-After: 2`）；快照分析限流（`ANALYSIS_CONCURRENCY` 默认 2，排队 8，超时 30s）且不阻塞健康检查与分页查询；6 类 `PUT` 拒绝未知字段与非法跨关系修改；第二批末位按全局 `admit_order` 统计；运行前预检复用引擎校验。
 
 ### 4.5 数据与仿真模块（成员 4）
 
@@ -186,9 +188,9 @@ docs/       设计、推演、对照、部署、演示文档
 - **策略**：先人工推演 → 冻结黄金期望（golden-frozen）→ 引擎对齐实现 → pytest 回归。不一致先查 `docs/manual_dry_run.md`，禁止用程序输出反填期望。
 - **小数据集**：`backend/tests/golden/small_dataset.json`：2 初中（J1/J2）、4 高中（H1 三批全流程、H2 三批纯统招、H3 四批统招、H4 三批无自招）、16 考生、7 计划、4 条名额分配、3 条资格、20 条志愿。
 - **黄金场景 T01–T14**：T01 基准全流程；T02 梯度边界；T03 控制线边界；T04 同分序号；T05 第一批自招（含 NO_QUALIFICATION / RANK_INSUFFICIENT）；T06 名额隔离 + INIT_ADJUST；T07/T08 第一批/第二批余额结转；T09 空志愿与待定；T10 志愿序；T11 异常拦截（10 条脏数据）；T12 可重复运行；T13 跨梯度多志愿优先；T14 统计口径。
-- **自动化回归**：`test_engine_golden.py` 37 项；`test_invariants.py` 19 项（5 条不变量、边界分数 =L/L-1/=G1/G1-1、名额隔离、幂等结转、可重复运行、规则变体、400 人比例切分 40/200/160、续跑/批次校验、统计口径、issue 定位、防重结转）；`test_cases_ab.py` 4 项（两个高分滑档 A/B 案例）；`test_plan_split.py` 19 项（400/405 比例切分、非整除 floor、第四批不切）；`test_engine_guards.py` 16 项（非法参数统一 ValidationError、独立 `data_version` 摘要、恢复父状态重复流水、BELOW_L 日志时机一致）；其余为 API/迁移/快照/CRUD 集成测试。
+- **自动化回归**：`test_engine_golden.py` 37 项；`test_invariants.py` 19 项（5 条不变量、边界分数 =L/L-1/=G1/G1-1、名额隔离、幂等结转、可重复运行、规则变体、400 人比例切分 40/200/160、续跑/批次校验、统计口径、issue 定位、防重结转）；`test_cases_ab.py` 4 项（两个高分滑档 A/B 案例）；`test_plan_split.py` 19 项（400/405 比例切分、非整除 floor、第四批不切）；`test_engine_guards.py` 16 项（非法参数统一 ValidationError、独立 `data_version` 摘要、恢复父状态重复流水、BELOW_L 日志时机一致）；`test_engine_audit.py` 22 项（五条不变量漏报与引擎/预检口径回归）；其余为 API/迁移/快照/CRUD/data_io/并发与严格更新集成测试。
 - **前端测试**：29 项（node:test）——`adapter.test.js` 7 + `admission.test.js` 13 + `workspace.test.js` 1 + `dataManagement.test.js` 8。
-- **结果**：Windows 默认编码执行 `python -m pytest backend/tests -q` → **141 passed, 5 deselected**（另有 `-m perf` 5 项单独通过，含 15 万合成结果 8 并发 100 次分页 `p50=48.1ms / p95=62.8ms / max=68.1ms`）；前端 `npm test` → **29 passed**，`npm run build` 0 报错。不变量在 6 组规则变体下恒成立；最低录取分 711 ≠ 末位考生 718（H1）、最低 632 ≠ 末位 671（PLAN#6）的统计口径由 T14 断言。
+- **结果**：Windows 默认编码执行 `python -m pytest backend/tests -q` → **168 passed, 5 deselected**（另有 `-m perf` 5 项单独通过，含 15 万合成结果 8 并发 100 次分页 `p50=48.1ms / p95=62.8ms / max=68.1ms`）；前端 `npm test` → **29 passed**，`npm run build` 0 报错。不变量在 6 组规则变体下恒成立；最低录取分 711 ≠ 末位考生 718（H1）、最低 632 ≠ 末位 671（PLAN#6）的统计口径由 T14 断言。
 
 ### 5.3 部署与运行
 
@@ -207,6 +209,8 @@ docs/       设计、推演、对照、部署、演示文档
 评审中成员提出的 `BELOW_L` 日志顺序问题也让我印象深刻。完整运行与逐批运行在录取结果上相同，但全局日志的补记时机不同，导致顺序不一致。我最终把补记统一到第一批结束后，使两种运行方式的日志、录取、计划状态和结转完全一致。这个过程提醒我，“结果一致”需要明确比较范围，不能只看人数和余额。
 
 性能方面，我先把第二至四批按“梯度档、志愿序、计划池”分桶，再做排序和消费；第一批、资格查询、不变量检查和结转防重也改用字典或集合。优化后我用 16 人和 2000 人数据对重构前后的输出逐字节比较，确认投档顺序和日志语义没有改变，并留下可复查的固定 seed 基准脚本。统计口径上，我把引擎字段对齐到 `admitted_count`、`min_score`、`last_admitted` 等 API 名称，无人录取返回 `null` 而不是 `0`，展示层再显示“无”，这让我理解了数据层与展示层职责分离的重要性。
+
+后续评审指出“五条约束存在漏报、引擎与预检口径不一致”，我又做了一轮针对性审计：补上逐计划/学校/批次的明细核对、录取记录的分数/同分/批次/计划归属校验、结转流水与 `INIT_ADJUST` 的互相印证；把预检与运行统一到字段归一化和 `validate_data` 语义校验，并补齐姓名、名额分配、自招标记、FAIL 资格排名等规则。审计回归补充至 22 项，全量后端测试达 168 项。这次整改让我认识到，“不变量通过”不等于“不变量写全了”——断言必须能独立于生成逻辑复核数据关系，并且要为正反例都留下回归。
 
 当然，我也看到自己的不足：对 PostgreSQL、15 万考生完整投档和干净 Docker 环境的验证还不充分，部分接口契约和性能测试依赖其他成员配合。后续我会继续补强数据库性能、并发和部署复现能力，并坚持先把规则和边界写清楚、再用测试证明实现。
 

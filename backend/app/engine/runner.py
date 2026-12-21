@@ -3,7 +3,8 @@ import hashlib
 import json
 
 from .bands import build_gradient_bands, calc_auto_g1
-from .validation import validate_data, reject_issues, ValidationError
+from .validation import (validate_data, reject_issues, ValidationError,
+                         normalize_snapshot, CATEGORY_BY_BATCH)
 from .batch1 import run_batch1
 from .batch234 import run_batch234
 from .rollover import apply_init_adjust, TransferError
@@ -116,22 +117,31 @@ class Sim:
         snapshot = self.snapshot
         states = []
         for p in snapshot['plans']:
-            if p['category'] == 'QUOTA_POOL':
+            category = p.get('category')
+            if category is None:
+                category = CATEGORY_BY_BATCH.get(p.get('batch'), category)
+            if category == 'QUOTA_POOL':
                 continue
+            control_line = p.get('control_line')
+            if control_line is None:
+                control_line = self.line_min
             states.append({
                 'plan_scope': 'PLAN', 'ref_plan_id': p['id'], 'school_id': p['school_id'],
-                'junior_id': None, 'batch': p['batch'], 'category': p['category'],
-                'control_line': p['control_line'], 'initial': p['initial_quota'],
+                'junior_id': None, 'batch': p['batch'], 'category': category,
+                'control_line': control_line, 'initial': p['initial_quota'],
                 'transferred_in': 0, 'transferred_out': 0,
                 'effective': p['initial_quota'], 'admitted': 0,
                 'remain': p['initial_quota'],
             })
         for q in snapshot['quota_allocations']:
             parent = next(p for p in snapshot['plans'] if p['id'] == q['plan_id'])
+            parent_control_line = parent.get('control_line')
+            if parent_control_line is None:
+                parent_control_line = self.line_min
             states.append({
                 'plan_scope': 'QUOTA_ALLOC', 'ref_plan_id': q['id'], 'school_id': q['school_id'],
                 'junior_id': q['junior_id'], 'batch': 2, 'category': 'QUOTA_ALLOC',
-                'control_line': parent['control_line'], 'initial': q['initial_quota'],
+                'control_line': parent_control_line, 'initial': q['initial_quota'],
                 'transferred_in': 0, 'transferred_out': 0,
                 'effective': q['initial_quota'], 'admitted': 0,
                 'remain': q['initial_quota'],
@@ -213,6 +223,7 @@ def run_batches(snapshot, raw_rule_params=None, target_batch=4, prev_state=None)
     - 续跑时如传了 raw_rule_params，解析后必须与父运行规则完全一致，否则 RULES_CHANGED。
     """
     _check_batch_transition(prev_state, target_batch)
+    snapshot = normalize_snapshot(snapshot)
     data_version = snapshot_data_version(snapshot)
 
     if prev_state is not None:

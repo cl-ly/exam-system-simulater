@@ -3,6 +3,7 @@ from collections import Counter
 
 from app.engine import ValidationError, run_batches, validate_data
 from app.engine.runner import resolve_rule_params
+from app.engine.validation import CATEGORY_ALIASES, CATEGORY_BY_BATCH
 from app.schemas.common import ValidationIssue
 from app.services.engine_port import EngineInput, EngineOutput, EngineRuleParams, SnapshotDataset
 from app.services.exceptions import DomainValidationError
@@ -16,17 +17,35 @@ def prepare_engine_input(dataset: SnapshotDataset, params: EngineRuleParams):
                  g1_mode='AUTO_TOP10' if params.g1_mode == 'AUTO_TOP_10' else 'MANUAL')
     plans = {(p['school_id'], p['batch']): p['id'] for p in data['plans']}
     for school in data['schools']:
-        school.update(type=school['school_type'], self_recruit_flag=(school['id'], 1) in plans if school.get('self_recruit_flag') is None else school['self_recruit_flag'])
+        school_type = school.get('school_type')
+        if school_type is None:
+            school_type = school.get('type')
+        school.update(type=school_type, self_recruit_flag=(school['id'], 1) in plans if school.get('self_recruit_flag') is None else school['self_recruit_flag'])
     for plan in data['plans']:
-        plan['category'] = {1: 'SELF', 2: 'QUOTA_POOL'}.get(plan['batch'], 'UNIFIED')
+        raw_category = plan.get('category')
+        category = CATEGORY_ALIASES.get(raw_category, raw_category)
+        if category is None:
+            category = CATEGORY_BY_BATCH.get(plan['batch'])
+        if category is not None:
+            plan['category'] = category
         if plan.get('control_line') is None:
             plan['control_line'] = params.L
     for c in data['candidates']:
-        c['tie_seq'] = c['tie_rank']
+        tie_rank = c.get('tie_rank')
+        c['tie_seq'] = tie_rank if tie_rank is not None else c.get('tie_seq')
     for q in data['qualifications']:
-        q.update(status='PASS' if q['qualified'] else 'FAIL', rank=q.get('assess_rank'))
+        qualified = q.get('qualified')
+        if qualified is not None:
+            status = ('PASS' if qualified else 'FAIL') if isinstance(qualified, bool) else 'INVALID'
+        else:
+            status = q.get('status')
+        rank = q.get('assess_rank')
+        if rank is None:
+            rank = q.get('rank')
+        q.update(status=status, rank=rank)
     for v in data['volunteers']:
-        v['seq'] = v['vol_order']
+        vol_order = v.get('vol_order')
+        v['seq'] = vol_order if vol_order is not None else v.get('seq')
 
     if params.G1 is None:
         rules.pop('line_g1')
