@@ -1,0 +1,171 @@
+{
+  "title": "第二批名额隔离：删去 H1-J1 名额分配后 J1 的王宇被记 NOT_IN_POOL；未分配名额 INIT_ADJUST 回补第三批",
+  "level": "L1",
+  "module": "名额分配",
+  "rule_params": null,
+  "dataset": "small_dataset.json",
+  "run": "FULL",
+  "dataset_ops": [
+    {
+      "op": "remove",
+      "collection": "quota_allocations",
+      "id": 1
+    }
+  ],
+  "expected": {
+    "admissions": [
+      {
+        "candidate_id": 1,
+        "school_id": 3,
+        "batch": 1,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 1
+      },
+      {
+        "candidate_id": 2,
+        "school_id": 3,
+        "batch": 3,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 3
+      },
+      {
+        "candidate_id": 3,
+        "school_id": 3,
+        "batch": 3,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 3
+      },
+      {
+        "candidate_id": 4,
+        "school_id": 3,
+        "batch": 3,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 3
+      },
+      {
+        "candidate_id": 6,
+        "school_id": 3,
+        "batch": 2,
+        "vol_seq": 1,
+        "plan_scope": "QUOTA_ALLOC",
+        "ref_plan_id": 2
+      },
+      {
+        "candidate_id": 8,
+        "school_id": 4,
+        "batch": 3,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 4
+      },
+      {
+        "candidate_id": 10,
+        "school_id": 6,
+        "batch": 2,
+        "vol_seq": 1,
+        "plan_scope": "QUOTA_ALLOC",
+        "ref_plan_id": 3
+      },
+      {
+        "candidate_id": 11,
+        "school_id": 6,
+        "batch": 3,
+        "vol_seq": 2,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 6
+      },
+      {
+        "candidate_id": 12,
+        "school_id": 6,
+        "batch": 3,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 6
+      },
+      {
+        "candidate_id": 14,
+        "school_id": 5,
+        "batch": 4,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 7
+      },
+      {
+        "candidate_id": 15,
+        "school_id": 5,
+        "batch": 4,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 7
+      }
+    ],
+    "transfers": [
+      {
+        "reason": "INIT_ADJUST",
+        "source_plan_scope": "PLAN",
+        "source_plan_id": 2,
+        "source_batch": 2,
+        "school_id": 3,
+        "junior_id": null,
+        "target_plan_id": 3,
+        "amount": 1
+      },
+      {
+        "reason": "BATCH1_ROLLOVER",
+        "source_plan_scope": "PLAN",
+        "source_plan_id": 1,
+        "source_batch": 1,
+        "school_id": 3,
+        "junior_id": null,
+        "target_plan_id": 3,
+        "amount": 1
+      },
+      {
+        "reason": "BATCH2_ROLLOVER",
+        "source_plan_scope": "QUOTA_ALLOC",
+        "source_plan_id": 4,
+        "source_batch": 2,
+        "school_id": 6,
+        "junior_id": 2,
+        "target_plan_id": 6,
+        "amount": 1
+      }
+    ],
+    "invariants": {
+      "unique_admission": true,
+      "no_over_capacity": true,
+      "valid_admission": true,
+      "plan_conservation": true,
+      "stats_consistent": true
+    },
+    "reasons": {
+      "5": "QUOTA_FULL",
+      "7": "QUOTA_FULL",
+      "9": "QUOTA_FULL",
+      "13": "QUOTA_FULL",
+      "16": "BELOW_L"
+    },
+    "assert_logs": [
+      {
+        "candidate_id": 5,
+        "batch": 2,
+        "action": "SKIP",
+        "reason_code": "NOT_IN_POOL",
+        "first_log": true
+      }
+    ],
+    "plan_check": {
+      "plan": 3,
+      "initial": 2,
+      "transferred_in": 1,
+      "effective": 3,
+      "admitted": 3,
+      "remain": 0
+    }
+  },
+  "id": "T06"
+}

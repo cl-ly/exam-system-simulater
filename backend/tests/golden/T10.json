@@ -1,0 +1,59 @@
+{
+  "title": "志愿序：同梯度内 乙730、甲720 同填 HX(1人) 第1志愿，乙先录；甲第1志愿滑档后在第2志愿 HY 被录",
+  "level": "L1",
+  "module": "志愿序",
+  "rule_params": null,
+  "dataset": "t10_volunteer_order.json",
+  "dataset_ops": [],
+  "run": "FULL",
+  "expected": {
+    "admissions": [
+      {
+        "candidate_id": 2,
+        "school_id": 2,
+        "batch": 3,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 1
+      },
+      {
+        "candidate_id": 1,
+        "school_id": 3,
+        "batch": 3,
+        "vol_seq": 2,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 2
+      }
+    ],
+    "transfers": [],
+    "invariants": {
+      "unique_admission": true,
+      "no_over_capacity": true,
+      "valid_admission": true,
+      "plan_conservation": true,
+      "stats_consistent": true
+    },
+    "assert_logs": [
+      {
+        "candidate_id": 2,
+        "batch": 3,
+        "action": "ADMIT",
+        "vol_seq": 1
+      },
+      {
+        "candidate_id": 1,
+        "batch": 3,
+        "action": "SKIP",
+        "reason_code": "QUOTA_FULL",
+        "vol_seq": 1
+      },
+      {
+        "candidate_id": 1,
+        "batch": 3,
+        "action": "ADMIT",
+        "vol_seq": 2
+      }
+    ]
+  },
+  "id": "T10"
+}

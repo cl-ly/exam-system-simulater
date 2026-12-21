@@ -1,7 +1,12 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 const routes = [
-  { path: '/', redirect: '/data' },
+  {
+    path: '/',
+    name: 'home',
+    component: () => import('@/views/HomeView.vue'),
+    meta: { title: '首页' }
+  },
   {
     path: '/data',
     name: 'data',
@@ -12,24 +17,28 @@ const routes = [
     path: '/run',
     name: 'run',
     component: () => import('@/views/RunConsoleView.vue'),
-    meta: { title: '投档运行控制台' }
+    meta: { title: '模拟投档' }
   },
   {
     path: '/results',
     name: 'results',
     component: () => import('@/views/ResultsBoardView.vue'),
-    meta: { title: '结果查询与统计看板' }
+    meta: { title: '录取结果' }
   },
   {
     path: '/cases',
     name: 'cases',
     component: () => import('@/views/CasesCompareView.vue'),
-    meta: { title: '高分滑档 A/B 对照' }
+    meta: { title: '志愿对照' }
   },
-  { path: '/:pathMatch(.*)*', redirect: '/data' }
+  { path: '/:pathMatch(.*)*', redirect: '/' }
 ]
 
 export default createRouter({
   history: createWebHistory(),
-  routes
+  routes,
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition
+    if (to.path !== from.path) return { top: 0 }
+  }
 })

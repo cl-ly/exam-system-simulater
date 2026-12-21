@@ -1,0 +1,77 @@
+{
+  "id": "T14",
+  "title": "统计口径：H1 最低录取分 711（张敏）≠ 末位考生 718（高远，志愿号1，同分序号1）；PLAN#6 最低 632（刘晴）≠ 末位 671（黄涛，志愿号2）；无人录取返回 null（展示为「无」）",
+  "level": "L1",
+  "module": "统计口径",
+  "rule_params": null,
+  "dataset": "small_dataset.json",
+  "dataset_ops": [],
+  "run": "FULL",
+  "expected": {
+    "invariants": {
+      "unique_admission": true,
+      "no_over_capacity": true,
+      "valid_admission": true,
+      "plan_conservation": true,
+      "stats_consistent": true
+    },
+    "stats_checks": [
+      {
+        "scope": "school",
+        "school_id": 3,
+        "admitted_count": 5,
+        "min_score": 711,
+        "min_score_tie_rank": 1,
+        "last_admitted": {
+          "candidate_id": 3,
+          "total_score": 718,
+          "vol_order": 1,
+          "tie_rank": 1,
+          "admit_order": 6,
+          "plan_admit_order": 2
+        }
+      },
+      {
+        "scope": "plan",
+        "plan_scope": "QUOTA_ALLOC",
+        "ref_plan_id": 4,
+        "admitted_count": 0,
+        "min_score": null,
+        "min_score_tie_rank": null,
+        "last_admitted": null
+      },
+      {
+        "scope": "plan",
+        "plan_scope": "PLAN",
+        "ref_plan_id": 3,
+        "admitted_count": 2,
+        "min_score": 718,
+        "min_score_tie_rank": 1,
+        "last_admitted": {
+          "candidate_id": 3,
+          "total_score": 718,
+          "vol_order": 1,
+          "tie_rank": 1,
+          "admit_order": 6,
+          "plan_admit_order": 2
+        }
+      },
+      {
+        "scope": "plan",
+        "plan_scope": "PLAN",
+        "ref_plan_id": 6,
+        "admitted_count": 2,
+        "min_score": 632,
+        "min_score_tie_rank": 1,
+        "last_admitted": {
+          "candidate_id": 11,
+          "total_score": 671,
+          "vol_order": 2,
+          "tie_rank": 1,
+          "admit_order": 9,
+          "plan_admit_order": 2
+        }
+      }
+    ]
+  }
+}

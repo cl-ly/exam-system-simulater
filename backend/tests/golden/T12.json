@@ -1,0 +1,131 @@
+{
+  "title": "可重复运行：同快照同参数两次 FULL 结果一致；逐批(1→4)续跑结果与 FULL 完全一致",
+  "level": "L1",
+  "module": "幂等/复现",
+  "rule_params": null,
+  "dataset": "small_dataset.json",
+  "dataset_ops": [],
+  "run": "REPEAT",
+  "expected": {
+    "admissions": [
+      {
+        "candidate_id": 1,
+        "school_id": 3,
+        "batch": 1,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 1
+      },
+      {
+        "candidate_id": 2,
+        "school_id": 3,
+        "batch": 3,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 3
+      },
+      {
+        "candidate_id": 3,
+        "school_id": 3,
+        "batch": 3,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 3
+      },
+      {
+        "candidate_id": 5,
+        "school_id": 3,
+        "batch": 2,
+        "vol_seq": 1,
+        "plan_scope": "QUOTA_ALLOC",
+        "ref_plan_id": 1
+      },
+      {
+        "candidate_id": 6,
+        "school_id": 3,
+        "batch": 2,
+        "vol_seq": 1,
+        "plan_scope": "QUOTA_ALLOC",
+        "ref_plan_id": 2
+      },
+      {
+        "candidate_id": 8,
+        "school_id": 4,
+        "batch": 3,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 4
+      },
+      {
+        "candidate_id": 10,
+        "school_id": 6,
+        "batch": 2,
+        "vol_seq": 1,
+        "plan_scope": "QUOTA_ALLOC",
+        "ref_plan_id": 3
+      },
+      {
+        "candidate_id": 11,
+        "school_id": 6,
+        "batch": 3,
+        "vol_seq": 2,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 6
+      },
+      {
+        "candidate_id": 12,
+        "school_id": 6,
+        "batch": 3,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 6
+      },
+      {
+        "candidate_id": 14,
+        "school_id": 5,
+        "batch": 4,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 7
+      },
+      {
+        "candidate_id": 15,
+        "school_id": 5,
+        "batch": 4,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 7
+      }
+    ],
+    "transfers": [
+      {
+        "reason": "BATCH1_ROLLOVER",
+        "source_plan_scope": "PLAN",
+        "source_plan_id": 1,
+        "source_batch": 1,
+        "school_id": 3,
+        "junior_id": null,
+        "target_plan_id": 3,
+        "amount": 1
+      },
+      {
+        "reason": "BATCH2_ROLLOVER",
+        "source_plan_scope": "QUOTA_ALLOC",
+        "source_plan_id": 4,
+        "source_batch": 2,
+        "school_id": 6,
+        "junior_id": 2,
+        "target_plan_id": 6,
+        "amount": 1
+      }
+    ],
+    "invariants": {
+      "unique_admission": true,
+      "no_over_capacity": true,
+      "valid_admission": true,
+      "plan_conservation": true,
+      "stats_consistent": true
+    }
+  },
+  "id": "T12"
+}

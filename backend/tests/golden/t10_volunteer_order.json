@@ -1,0 +1,106 @@
+{
+  "name": "t10_volunteer_order",
+  "description": "同梯度内志愿序：乙730、甲720 同填 HX(统招1人) 第1志愿，乙先录；甲第1志愿滑档后在第2志愿 HY 被录",
+  "schools": [
+    {
+      "id": 1,
+      "code": "J1",
+      "name": "第一初中",
+      "type": "JUNIOR",
+      "unified_batch": null,
+      "self_recruit_flag": false
+    },
+    {
+      "id": 2,
+      "code": "HX",
+      "name": "实验高中X",
+      "type": "HIGH",
+      "unified_batch": 3,
+      "self_recruit_flag": false
+    },
+    {
+      "id": 3,
+      "code": "HY",
+      "name": "实验高中Y",
+      "type": "HIGH",
+      "unified_batch": 3,
+      "self_recruit_flag": false
+    }
+  ],
+  "candidates": [
+    {
+      "id": 1,
+      "year": 2026,
+      "exam_no": "20269001",
+      "name": "甲",
+      "junior_id": 1,
+      "total_score": 720,
+      "tie_seq": 1
+    },
+    {
+      "id": 2,
+      "year": 2026,
+      "exam_no": "20269002",
+      "name": "乙",
+      "junior_id": 1,
+      "total_score": 730,
+      "tie_seq": 1
+    }
+  ],
+  "plans": [
+    {
+      "id": 1,
+      "year": 2026,
+      "school_id": 2,
+      "batch": 3,
+      "category": "UNIFIED",
+      "initial_quota": 1,
+      "control_line": 492
+    },
+    {
+      "id": 2,
+      "year": 2026,
+      "school_id": 3,
+      "batch": 3,
+      "category": "UNIFIED",
+      "initial_quota": 1,
+      "control_line": 492
+    }
+  ],
+  "quota_allocations": [],
+  "qualifications": [],
+  "volunteers": [
+    {
+      "id": 1,
+      "year": 2026,
+      "candidate_id": 1,
+      "batch": 3,
+      "seq": 1,
+      "target_school_id": 2
+    },
+    {
+      "id": 2,
+      "year": 2026,
+      "candidate_id": 1,
+      "batch": 3,
+      "seq": 2,
+      "target_school_id": 3
+    },
+    {
+      "id": 3,
+      "year": 2026,
+      "candidate_id": 2,
+      "batch": 3,
+      "seq": 1,
+      "target_school_id": 2
+    },
+    {
+      "id": 4,
+      "year": 2026,
+      "candidate_id": 2,
+      "batch": 3,
+      "seq": 2,
+      "target_school_id": 3
+    }
+  ]
+}

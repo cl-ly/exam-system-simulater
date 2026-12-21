@@ -36,9 +36,50 @@ if (Test-PortOpen -Port 5173) {
 
 Write-Host "[1/2] 检查后端服务..."
 $BackendMain = Join-Path $Root "backend\app\main.py"
-if (Test-Path $BackendMain) {
+if (Test-PortOpen -Port 8000) {
+    Write-Host "检测到后端已在 http://127.0.0.1:8000 运行，跳过启动" -ForegroundColor Green
+} elseif (Test-Path $BackendMain) {
     $BackendDir = Join-Path $Root "backend"
-    Start-Process -FilePath "python" -ArgumentList "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000", "--reload" -WorkingDirectory $BackendDir
+    $VenvPython = Join-Path $BackendDir ".venv\Scripts\python.exe"
+    $PythonExe = if (Test-Path $VenvPython) { $VenvPython } else { "python" }
+    $prevPref = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $depsOk = $false
+    try {
+        & $PythonExe -c "import fastapi, uvicorn, sqlalchemy, alembic, pydantic_settings" 1>$null 2>$null
+        $depsOk = ($LASTEXITCODE -eq 0)
+    } catch {
+        $depsOk = $false
+    } finally {
+        $ErrorActionPreference = $prevPref
+    }
+    if (-not $depsOk) {
+        Write-Host "缺少后端依赖，请先执行: pip install -r backend\requirements.txt" -ForegroundColor Red
+        Read-Host "按回车键关闭窗口"
+        exit 1
+    }
+    New-Item -ItemType Directory -Force -Path (Join-Path $BackendDir "data") | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $BackendDir "snapshots") | Out-Null
+    $SeedScript = Join-Path $Root "scripts\seed_demo.py"
+    Push-Location $BackendDir
+    $prevPref = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $PythonExe -m alembic upgrade head
+        if ($LASTEXITCODE -ne 0) {
+            throw "alembic upgrade head 失败"
+        }
+        if (Test-Path $SeedScript) {
+            & $PythonExe $SeedScript
+            if ($LASTEXITCODE -ne 0) {
+                throw "默认演示数据初始化失败"
+            }
+        }
+    } finally {
+        $ErrorActionPreference = $prevPref
+        Pop-Location
+    }
+    Start-Process -FilePath $PythonExe -ArgumentList "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000", "--reload" -WorkingDirectory $BackendDir
     Write-Host "后端已在新窗口启动: http://127.0.0.1:8000" -ForegroundColor Green
 } else {
     Write-Host "未检测到 backend\app\main.py，将以 Mock 仿真模式启动前端" -ForegroundColor Yellow

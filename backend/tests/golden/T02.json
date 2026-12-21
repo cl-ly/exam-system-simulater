@@ -1,0 +1,60 @@
+{
+  "title": "梯度边界：=G1 归第1档，G1-1 归第2档；=L 属末档，L-1 为 BELOW_L",
+  "level": "L1",
+  "module": "梯度带",
+  "rule_params": null,
+  "dataset": "small_dataset.json",
+  "dataset_ops": [],
+  "run": "FULL",
+  "expected": {
+    "bands": [
+      [
+        712,
+        null
+      ],
+      [
+        672,
+        712
+      ],
+      [
+        632,
+        672
+      ],
+      [
+        592,
+        632
+      ],
+      [
+        552,
+        592
+      ],
+      [
+        512,
+        552
+      ],
+      [
+        492,
+        512
+      ]
+    ],
+    "band_expect": {
+      "5": 1,
+      "6": 2,
+      "10": 2,
+      "11": 3,
+      "12": 3,
+      "13": 4,
+      "14": 5,
+      "15": 7,
+      "16": null
+    },
+    "invariants": {
+      "unique_admission": true,
+      "no_over_capacity": true,
+      "valid_admission": true,
+      "plan_conservation": true,
+      "stats_consistent": true
+    }
+  },
+  "id": "T02"
+}

@@ -1,0 +1,208 @@
+{
+  "title": "第一批自招：林晨(730)、陈思(722) 按考核排名 1、2 录满 2 个名额；补 NO_QUALIFICATION（高远无资格）与 RANK_INSUFFICIENT（周悦排名第 3 超额）分支",
+  "level": "L1",
+  "module": "第一批自招",
+  "rule_params": null,
+  "dataset": "small_dataset.json",
+  "run": "FULL",
+  "dataset_ops": [
+    {
+      "op": "add",
+      "collection": "volunteers",
+      "value": {
+        "id": 21,
+        "year": 2026,
+        "candidate_id": 2,
+        "batch": 1,
+        "seq": 1,
+        "target_school_id": 3
+      }
+    },
+    {
+      "op": "add",
+      "collection": "volunteers",
+      "value": {
+        "id": 22,
+        "year": 2026,
+        "candidate_id": 3,
+        "batch": 1,
+        "seq": 1,
+        "target_school_id": 3
+      }
+    },
+    {
+      "op": "add",
+      "collection": "volunteers",
+      "value": {
+        "id": 23,
+        "year": 2026,
+        "candidate_id": 4,
+        "batch": 1,
+        "seq": 1,
+        "target_school_id": 3
+      }
+    },
+    {
+      "op": "set",
+      "collection": "qualifications",
+      "id": 3,
+      "field": "candidate_id",
+      "value": 4
+    }
+  ],
+  "expected": {
+    "admissions": [
+      {
+        "candidate_id": 1,
+        "school_id": 3,
+        "batch": 1,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 1
+      },
+      {
+        "candidate_id": 2,
+        "school_id": 3,
+        "batch": 1,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 1
+      },
+      {
+        "candidate_id": 3,
+        "school_id": 3,
+        "batch": 3,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 3
+      },
+      {
+        "candidate_id": 5,
+        "school_id": 3,
+        "batch": 2,
+        "vol_seq": 1,
+        "plan_scope": "QUOTA_ALLOC",
+        "ref_plan_id": 1
+      },
+      {
+        "candidate_id": 6,
+        "school_id": 3,
+        "batch": 2,
+        "vol_seq": 1,
+        "plan_scope": "QUOTA_ALLOC",
+        "ref_plan_id": 2
+      },
+      {
+        "candidate_id": 8,
+        "school_id": 4,
+        "batch": 3,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 4
+      },
+      {
+        "candidate_id": 10,
+        "school_id": 6,
+        "batch": 2,
+        "vol_seq": 1,
+        "plan_scope": "QUOTA_ALLOC",
+        "ref_plan_id": 3
+      },
+      {
+        "candidate_id": 11,
+        "school_id": 6,
+        "batch": 3,
+        "vol_seq": 2,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 6
+      },
+      {
+        "candidate_id": 12,
+        "school_id": 6,
+        "batch": 3,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 6
+      },
+      {
+        "candidate_id": 14,
+        "school_id": 5,
+        "batch": 4,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 7
+      },
+      {
+        "candidate_id": 15,
+        "school_id": 5,
+        "batch": 4,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 7
+      }
+    ],
+    "transfers": [
+      {
+        "reason": "BATCH2_ROLLOVER",
+        "source_plan_scope": "QUOTA_ALLOC",
+        "source_plan_id": 4,
+        "source_batch": 2,
+        "school_id": 6,
+        "junior_id": 2,
+        "target_plan_id": 6,
+        "amount": 1
+      }
+    ],
+    "invariants": {
+      "unique_admission": true,
+      "no_over_capacity": true,
+      "valid_admission": true,
+      "plan_conservation": true,
+      "stats_consistent": true
+    },
+    "reasons": {
+      "4": "QUOTA_FULL",
+      "7": "QUOTA_FULL",
+      "9": "QUOTA_FULL",
+      "13": "QUOTA_FULL",
+      "16": "BELOW_L"
+    },
+    "assert_logs": [
+      {
+        "candidate_id": 1,
+        "batch": 1,
+        "action": "ADMIT"
+      },
+      {
+        "candidate_id": 2,
+        "batch": 1,
+        "action": "ADMIT"
+      },
+      {
+        "candidate_id": 16,
+        "batch": 1,
+        "action": "SKIP",
+        "reason_code": "BELOW_L"
+      },
+      {
+        "candidate_id": 2,
+        "batch": 3,
+        "action": "SKIP",
+        "reason_code": "ALREADY_ADMITTED"
+      },
+      {
+        "candidate_id": 3,
+        "batch": 1,
+        "action": "SKIP",
+        "reason_code": "NO_QUALIFICATION"
+      },
+      {
+        "candidate_id": 4,
+        "batch": 1,
+        "action": "SKIP",
+        "reason_code": "RANK_INSUFFICIENT"
+      }
+    ]
+  },
+  "id": "T05"
+}

@@ -6,7 +6,22 @@ unset PYTHONHOME PYTHONPATH
 
 echo "[1/2] 检查后端服务..."
 if [ -f "$ROOT_DIR/backend/app/main.py" ]; then
-  (cd "$ROOT_DIR/backend" && python3 -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload) &
+  BACKEND_DIR="$ROOT_DIR/backend"
+  if [ -x "$BACKEND_DIR/.venv/bin/python" ]; then
+    PYTHON_BIN="$BACKEND_DIR/.venv/bin/python"
+  else
+    PYTHON_BIN="python3"
+  fi
+  if ! "$PYTHON_BIN" -c "import fastapi, uvicorn, sqlalchemy, alembic, pydantic_settings" >/dev/null 2>&1; then
+    echo "缺少后端依赖，请先执行: pip install -r backend/requirements.txt" >&2
+    exit 1
+  fi
+  mkdir -p "$BACKEND_DIR/data" "$BACKEND_DIR/snapshots"
+  (cd "$BACKEND_DIR" && "$PYTHON_BIN" -m alembic upgrade head)
+  if [ -f "$ROOT_DIR/scripts/seed_demo.py" ]; then
+    (cd "$BACKEND_DIR" && "$PYTHON_BIN" "$ROOT_DIR/scripts/seed_demo.py")
+  fi
+  (cd "$BACKEND_DIR" && "$PYTHON_BIN" -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload) &
   BACKEND_PID=$!
   trap 'kill "$BACKEND_PID" 2>/dev/null || true' EXIT
   echo "后端已启动: http://localhost:8000"

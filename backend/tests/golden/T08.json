@@ -1,0 +1,49 @@
+{
+  "title": "第二批余额结转：H4 的 J2 名额池剩 1 → 本校第3批（BATCH2_ROLLOVER）",
+  "level": "L1",
+  "module": "结转",
+  "rule_params": null,
+  "dataset": "small_dataset.json",
+  "dataset_ops": [],
+  "run": "BATCH:1,2",
+  "expected": {
+    "transfers": [
+      {
+        "reason": "BATCH1_ROLLOVER",
+        "source_plan_scope": "PLAN",
+        "source_plan_id": 1,
+        "source_batch": 1,
+        "school_id": 3,
+        "junior_id": null,
+        "target_plan_id": 3,
+        "amount": 1
+      },
+      {
+        "reason": "BATCH2_ROLLOVER",
+        "source_plan_scope": "QUOTA_ALLOC",
+        "source_plan_id": 4,
+        "source_batch": 2,
+        "school_id": 6,
+        "junior_id": 2,
+        "target_plan_id": 6,
+        "amount": 1
+      }
+    ],
+    "invariants": {
+      "unique_admission": true,
+      "no_over_capacity": true,
+      "valid_admission": true,
+      "plan_conservation": true,
+      "stats_consistent": true
+    },
+    "plan_check": {
+      "plan": 6,
+      "initial": 1,
+      "transferred_in": 1,
+      "effective": 2,
+      "admitted": 0,
+      "remain": 2
+    }
+  },
+  "id": "T08"
+}

@@ -1,0 +1,60 @@
+{
+  "title": "空志愿与待定：新增无志愿考生 → NO_VOLUNTEER；只跑到第1批时后续批次志愿记为 PENDING",
+  "level": "L1",
+  "module": "原因码",
+  "rule_params": null,
+  "dataset": "small_dataset.json",
+  "dataset_ops": [
+    {
+      "op": "add",
+      "collection": "candidates",
+      "value": {
+        "id": 17,
+        "year": 2026,
+        "exam_no": "20260017",
+        "name": "无志愿",
+        "junior_id": 1,
+        "total_score": 700,
+        "tie_seq": 9
+      }
+    }
+  ],
+  "run": "BATCH:1",
+  "expected": {
+    "admissions": [
+      {
+        "candidate_id": 1,
+        "school_id": 3,
+        "batch": 1,
+        "vol_seq": 1,
+        "plan_scope": "PLAN",
+        "ref_plan_id": 1
+      }
+    ],
+    "transfers": [
+      {
+        "reason": "BATCH1_ROLLOVER",
+        "source_plan_scope": "PLAN",
+        "source_plan_id": 1,
+        "source_batch": 1,
+        "school_id": 3,
+        "junior_id": null,
+        "target_plan_id": 3,
+        "amount": 1
+      }
+    ],
+    "invariants": {
+      "unique_admission": true,
+      "no_over_capacity": true,
+      "valid_admission": true,
+      "plan_conservation": true,
+      "stats_consistent": true
+    },
+    "reasons": {
+      "17": "NO_VOLUNTEER",
+      "4": "PENDING",
+      "16": "BELOW_L"
+    }
+  },
+  "id": "T09"
+}
