@@ -71,8 +71,47 @@ def list_runs(
 
 
 @router.get("/{run_id}", dependencies=[Depends(guard_analysis)], response_model=RunDetailOut, summary="获取单次运行详情（只读）")
-def get_run(run_id: int, db: Session = Depends(get_db)) -> RunDetailOut:
-    return run_service.get_run_detail(db, run_id)
+def get_run(
+    run_id: int,
+    include_details: bool = Query(default=True),
+    db: Session = Depends(get_db),
+) -> RunDetailOut:
+    return run_service.get_run_detail(db, run_id, include_details=include_details)
+
+
+@router.get("/{run_id}/plan-states", dependencies=[Depends(guard_analysis)], response_model=PaginatedResponse[dict[str, Any]], summary="分页查询计划余额账本")
+def list_run_plan_states(
+    run_id: int,
+    batch: int | None = Query(default=None, ge=1, le=4),
+    keyword: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=200),
+    db: Session = Depends(get_db),
+) -> PaginatedResponse[dict[str, Any]]:
+    return run_service.list_run_plan_states(
+        db, run_id, batch=batch, keyword=keyword, page=page, page_size=page_size
+    )
+
+
+@router.get("/{run_id}/transfer-logs", dependencies=[Depends(guard_analysis)], response_model=PaginatedResponse[dict[str, Any]], summary="分页查询余额结转流水")
+def list_run_transfer_logs_page(
+    run_id: int,
+    school_id: int | None = Query(default=None),
+    from_batch: int | None = Query(default=None, ge=1, le=2),
+    keyword: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=200),
+    db: Session = Depends(get_db),
+) -> PaginatedResponse[dict[str, Any]]:
+    return run_service.list_run_transfer_logs_page(
+        db,
+        run_id,
+        school_id=school_id,
+        from_batch=from_batch,
+        keyword=keyword,
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.get("/{run_id}/snapshot", dependencies=[Depends(guard_analysis)], response_model=dict[str, Any], summary="读取该次运行的冻结快照")
@@ -87,6 +126,7 @@ def list_run_admissions(
     school_id: int | None = Query(default=None),
     junior_id: int | None = Query(default=None),
     plan_id: int | None = Query(default=None),
+    keyword: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=500),
     db: Session = Depends(get_db),
@@ -98,6 +138,7 @@ def list_run_admissions(
         school_id=school_id,
         junior_id=junior_id,
         plan_id=plan_id,
+        keyword=keyword,
         page=page,
         page_size=page_size,
     )

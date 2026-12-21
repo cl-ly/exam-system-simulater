@@ -33,8 +33,10 @@ api_router.include_router(data.export_router)
 for path, handler in [
     ('/stats/{run_id}', queries.get_run_stats),
     ('/results/{run_id}/plans', queries.query_plans),
+    ('/results/{run_id}/plan-items', queries.plan_items_page),
     ('/results/{run_id}/schools', queries.school_page),
     ('/results/{run_id}/juniors', queries.junior_page),
+    ('/results/{run_id}/inversions', queries.inversions_page),
     ('/results/{run_id}/candidates', queries.query_candidates),
     ('/results/{run_id}/candidate/{candidate_id}', queries.query_candidate_detail),
 ]:

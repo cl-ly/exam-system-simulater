@@ -321,7 +321,7 @@
                 </div>
                 <div class="glass-card table-card">
                   <div class="table-wrap" role="region" aria-label="计划余额账本" tabindex="0">
-                    <el-table :data="activeRun.plan_states || []" stripe size="small">
+                    <el-table v-loading="loadingPlanStates" :data="planStateRows" stripe size="small">
                       <el-table-column label="批次" width="84">
                         <template #default="{ row }">第 {{ row.batch }} 批</template>
                       </el-table-column>
@@ -346,6 +346,17 @@
                       </el-table-column>
                     </el-table>
                   </div>
+                  <div v-if="planStateTotal > planStatePageSize" class="snapshot-pager">
+                    <span class="pager-hint mono">共 {{ planStateTotal }} 条计划账本</span>
+                    <el-pagination
+                      v-model:current-page="planStatePage"
+                      :page-size="planStatePageSize"
+                      :total="planStateTotal"
+                      :pager-count="5"
+                      layout="prev, pager, next"
+                      @current-change="loadPlanStates"
+                    />
+                  </div>
                 </div>
               </section>
 
@@ -356,7 +367,8 @@
                 <div class="glass-card table-card">
                   <div class="table-wrap" role="region" aria-label="一二批结转流水" tabindex="0">
                     <el-table
-                      :data="activeRun.transfer_logs || []"
+                      v-loading="loadingTransfers"
+                      :data="transferRows"
                       stripe
                       size="small"
                       empty-text="本次运行无剩余名额结转"
@@ -374,6 +386,17 @@
                         <template #default="{ row }">{{ row.reason === 'INIT_ADJUST' ? '未分配名额回补' : row.reason }}</template>
                       </el-table-column>
                     </el-table>
+                  </div>
+                  <div v-if="transferTotal > transferPageSize" class="snapshot-pager">
+                    <span class="pager-hint mono">共 {{ transferTotal }} 条结转流水</span>
+                    <el-pagination
+                      v-model:current-page="transferPage"
+                      :page-size="transferPageSize"
+                      :total="transferTotal"
+                      :pager-count="5"
+                      layout="prev, pager, next"
+                      @current-change="loadTransferLogs"
+                    />
                   </div>
                 </div>
               </section>
@@ -505,6 +528,17 @@ const loadError = ref('')
 const activeRun = ref(null)
 const chainParentId = ref(null)
 const nextAllowedBatch = ref(1)
+const planStateRows = ref([])
+const planStatePage = ref(1)
+const planStatePageSize = 20
+const planStateTotal = ref(0)
+const loadingPlanStates = ref(false)
+const transferRows = ref([])
+const transferPage = ref(1)
+const transferPageSize = 20
+const transferTotal = ref(0)
+const loadingTransfers = ref(false)
+let snapshotTableRequest = 0
 
 const g1Marks = computed(() => {
   const min = Number(ruleForm.value.line_min) || 0
@@ -558,6 +592,10 @@ function switchModule(view, runId = activeRun.value?.id) {
   if (view !== 'params') query.view = view
   if (view !== 'history' && runId) query.run = String(runId)
   activeModule.value = view
+  if (view === 'snapshot' && activeRun.value && (!runId || runId === activeRun.value.id)) {
+    loadPlanStates()
+    loadTransferLogs()
+  }
   router.replace({ path: '/run', query })
   window.scrollTo({ top: 0 })
 }
@@ -613,6 +651,9 @@ const activeBatchStep = computed(() => {
 
 const allBatchesDone = computed(() => activeBatchStep.value === 4)
 const batchAdmissions = computed(() => {
+  if (Array.isArray(activeRun.value?.batch_admitted) && activeRun.value.batch_admitted.length === 4) {
+    return activeRun.value.batch_admitted
+  }
   const plans = activeRun.value?.plan_states
   if (!plans?.length) return null
   const totals = [0, 0, 0, 0]
@@ -672,17 +713,98 @@ function formatRuleParams(rp) {
   return `L=${rp.line_min} / G1=${rp.line_g1} / Δ=${rp.line_delta} / ${rp.control_line_op || '>='}`
 }
 
+async function loadPlanStates() {
+  const run = activeRun.value
+  if (!run) {
+    planStateRows.value = []
+    planStateTotal.value = 0
+    return
+  }
+  if (run.plan_states?.length) {
+    const start = (planStatePage.value - 1) * planStatePageSize
+    planStateRows.value = run.plan_states.slice(start, start + planStatePageSize)
+    planStateTotal.value = run.plan_states.length
+    return
+  }
+  if (appStore.mockMode || !run.plan_states_total) {
+    planStateRows.value = []
+    planStateTotal.value = 0
+    return
+  }
+  const reqId = ++snapshotTableRequest
+  loadingPlanStates.value = true
+  try {
+    const res = await api.getRunPlanStates(run.id, { page: planStatePage.value, page_size: planStatePageSize })
+    if (reqId !== snapshotTableRequest) return
+    planStateRows.value = res.items || []
+    planStateTotal.value = res.total ?? planStateRows.value.length
+  } catch {
+    if (reqId === snapshotTableRequest) {
+      planStateRows.value = []
+      planStateTotal.value = 0
+    }
+  } finally {
+    if (reqId === snapshotTableRequest) loadingPlanStates.value = false
+  }
+}
+
+async function loadTransferLogs() {
+  const run = activeRun.value
+  if (!run) {
+    transferRows.value = []
+    transferTotal.value = 0
+    return
+  }
+  if (run.transfer_logs?.length) {
+    const start = (transferPage.value - 1) * transferPageSize
+    transferRows.value = run.transfer_logs.slice(start, start + transferPageSize)
+    transferTotal.value = run.transfer_logs.length
+    return
+  }
+  if (appStore.mockMode || !run.transfer_logs_total) {
+    transferRows.value = []
+    transferTotal.value = 0
+    return
+  }
+  const runId = run.id
+  loadingTransfers.value = true
+  try {
+    const res = await api.getRunTransferLogs(runId, { page: transferPage.value, page_size: transferPageSize })
+    if (activeRun.value?.id !== runId) return
+    transferRows.value = res.items || []
+    transferTotal.value = res.total ?? transferRows.value.length
+  } catch {
+    if (activeRun.value?.id === runId) {
+      transferRows.value = []
+      transferTotal.value = 0
+    }
+  } finally {
+    if (activeRun.value?.id === runId) loadingTransfers.value = false
+  }
+}
+
 function selectRun(run) {
+  snapshotTableRequest++
   activeRun.value = run
+  planStatePage.value = 1
+  transferPage.value = 1
   if (run) {
     appStore.setActiveRun(run.id)
     restoreRules()
   } else {
     ruleForm.value = { ...defaultRules }
+    planStateRows.value = []
+    planStateTotal.value = 0
+    transferRows.value = []
+    transferTotal.value = 0
   }
   const canContinue = run?.mode === 'BATCH' && run.status === 'SUCCESS' && activeBatchStep.value < 4
   chainParentId.value = canContinue ? run.id : null
   nextAllowedBatch.value = canContinue ? activeBatchStep.value + 1 : 1
+  if (run && activeModule.value === 'snapshot') {
+    loadPlanStates()
+    loadTransferLogs()
+  }
 }
 
 async function loadCandidatePreview(id) {
@@ -779,7 +901,7 @@ async function initPage() {
       throw new Error('模拟编号无效，请从模拟记录重新选择。')
     }
     if (!requested) return
-    const record = await api.getRun(requested)
+    const record = await api.getRun(requested, { includeDetails: false })
     if (id !== requestId) return
     if (record?.id !== requested) throw new Error('未找到指定的模拟记录。')
     selectRun(record)
@@ -801,6 +923,10 @@ watch(() => route.query, ({ view, run }) => {
     return
   }
   activeModule.value = panel
+  if (panel === 'snapshot' && activeRun.value) {
+    loadPlanStates()
+    loadTransferLogs()
+  }
 })
 
 watch(() => appStore.mockMode, () => {
@@ -1550,5 +1676,19 @@ onBeforeUnmount(() => {
     width: 132px;
     margin-top: 24px;
   }
+}
+
+.snapshot-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pager-hint {
+  font-size: 0.8125rem;
+  color: var(--apple-muted);
 }
 </style>

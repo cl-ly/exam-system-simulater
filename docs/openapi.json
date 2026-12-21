@@ -2097,6 +2097,16 @@
               "type": "integer",
               "title": "Run Id"
             }
+          },
+          {
+            "name": "include_details",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Details"
+            }
           }
         ],
         "responses": {
@@ -2106,6 +2116,220 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RunDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/plan-states": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "分页查询计划余额账本",
+        "operationId": "list_run_plan_states_api_runs__run_id__plan_states_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "batch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 4,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Batch"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keyword"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_dict_str__Any__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/transfer-logs": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "分页查询余额结转流水",
+        "operationId": "list_run_transfer_logs_page_api_runs__run_id__transfer_logs_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "school_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "School Id"
+            }
+          },
+          {
+            "name": "from_batch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Batch"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keyword"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_dict_str__Any__"
                 }
               }
             }
@@ -2248,6 +2472,22 @@
                 }
               ],
               "title": "Plan Id"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keyword"
             }
           },
           {
@@ -2948,6 +3188,16 @@
               ],
               "title": "Keyword"
             }
+          },
+          {
+            "name": "include_allocations",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Allocations"
+            }
           }
         ],
         "responses": {
@@ -3209,6 +3459,16 @@
             "schema": {
               "type": "integer",
               "title": "Run Id"
+            }
+          },
+          {
+            "name": "include_details",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Details"
             }
           }
         ],
@@ -3515,6 +3775,16 @@
               "type": "integer",
               "title": "Run Id"
             }
+          },
+          {
+            "name": "include_details",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Details"
+            }
           }
         ],
         "responses": {
@@ -3661,6 +3931,137 @@
         }
       }
     },
+    "/api/results/{run_id}/plan-items": {
+      "get": {
+        "tags": [
+          "results"
+        ],
+        "summary": "Plan Items Page",
+        "operationId": "plan_items_page_api_results__run_id__plan_items_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "batch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 4,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Batch"
+            }
+          },
+          {
+            "name": "school_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "School Id"
+            }
+          },
+          {
+            "name": "junior_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Junior Id"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keyword"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_PlanItemStatOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/results/{run_id}/schools": {
       "get": {
         "tags": [
@@ -3710,6 +4111,16 @@
                 }
               ],
               "title": "Keyword"
+            }
+          },
+          {
+            "name": "include_allocations",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Allocations"
             }
           },
           {
@@ -3824,6 +4235,119 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaginatedResponse_JuniorSchoolRunSummaryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/results/{run_id}/inversions": {
+      "get": {
+        "tags": [
+          "results"
+        ],
+        "summary": "Inversions Page",
+        "operationId": "inversions_page_api_results__run_id__inversions_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "school_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "School Id"
+            }
+          },
+          {
+            "name": "junior_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Junior Id"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keyword"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_InversionItemOut_"
                 }
               }
             }
@@ -6092,6 +6616,59 @@
         ],
         "title": "InversionItem"
       },
+      "InversionItemOut": {
+        "properties": {
+          "school_id": {
+            "type": "integer",
+            "title": "School Id"
+          },
+          "school_code": {
+            "type": "string",
+            "title": "School Code"
+          },
+          "school_name": {
+            "type": "string",
+            "title": "School Name"
+          },
+          "junior_id": {
+            "type": "integer",
+            "title": "Junior Id"
+          },
+          "junior_code": {
+            "type": "string",
+            "title": "Junior Code"
+          },
+          "junior_name": {
+            "type": "string",
+            "title": "Junior Name"
+          },
+          "quota_min_score": {
+            "type": "integer",
+            "title": "Quota Min Score"
+          },
+          "unified_min_score": {
+            "type": "integer",
+            "title": "Unified Min Score"
+          },
+          "diff": {
+            "type": "integer",
+            "title": "Diff"
+          }
+        },
+        "type": "object",
+        "required": [
+          "school_id",
+          "school_code",
+          "school_name",
+          "junior_id",
+          "junior_code",
+          "junior_name",
+          "quota_min_score",
+          "unified_min_score",
+          "diff"
+        ],
+        "title": "InversionItemOut"
+      },
       "InversionSummary": {
         "properties": {
           "run_id": {
@@ -6552,6 +7129,37 @@
         ],
         "title": "PaginatedResponse[HighSchoolRunSummaryOut]"
       },
+      "PaginatedResponse_InversionItemOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InversionItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "PaginatedResponse[InversionItemOut]"
+      },
       "PaginatedResponse_JuniorSchoolRunSummaryOut_": {
         "properties": {
           "items": {
@@ -6582,6 +7190,37 @@
           "page_size"
         ],
         "title": "PaginatedResponse[JuniorSchoolRunSummaryOut]"
+      },
+      "PaginatedResponse_PlanItemStatOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanItemStatOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "PaginatedResponse[PlanItemStatOut]"
       },
       "PaginatedResponse_PlanOut_": {
         "properties": {
@@ -6800,6 +7439,38 @@
         ],
         "title": "PaginatedResponse[VolunteerOut]"
       },
+      "PaginatedResponse_dict_str__Any__": {
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "PaginatedResponse[dict[str, Any]]"
+      },
       "PlanCreate": {
         "properties": {
           "year": {
@@ -6961,6 +7632,144 @@
           "after_last_admitted"
         ],
         "title": "PlanDiffOut"
+      },
+      "PlanItemStatOut": {
+        "properties": {
+          "plan_scope": {
+            "type": "string",
+            "enum": [
+              "PLAN",
+              "QUOTA_ALLOC"
+            ],
+            "title": "Plan Scope"
+          },
+          "ref_plan_id": {
+            "type": "integer",
+            "title": "Ref Plan Id"
+          },
+          "plan_id": {
+            "type": "integer",
+            "title": "Plan Id"
+          },
+          "batch": {
+            "type": "integer",
+            "title": "Batch"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "school_id": {
+            "type": "integer",
+            "title": "School Id"
+          },
+          "school_code": {
+            "type": "string",
+            "title": "School Code"
+          },
+          "school_name": {
+            "type": "string",
+            "title": "School Name"
+          },
+          "junior_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Junior Id"
+          },
+          "junior_name": {
+            "type": "string",
+            "title": "Junior Name",
+            "default": "-"
+          },
+          "initial_quota": {
+            "type": "integer",
+            "title": "Initial Quota"
+          },
+          "transferred_in": {
+            "type": "integer",
+            "title": "Transferred In",
+            "default": 0
+          },
+          "transferred_out": {
+            "type": "integer",
+            "title": "Transferred Out",
+            "default": 0
+          },
+          "effective_quota": {
+            "type": "integer",
+            "title": "Effective Quota"
+          },
+          "admitted_count": {
+            "type": "integer",
+            "title": "Admitted Count"
+          },
+          "remaining_quota": {
+            "type": "integer",
+            "title": "Remaining Quota"
+          },
+          "completion_rate": {
+            "type": "number",
+            "title": "Completion Rate"
+          },
+          "min_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Score"
+          },
+          "min_score_tie_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Score Tie Rank"
+          },
+          "last_admitted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastAdmittedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_scope",
+          "ref_plan_id",
+          "plan_id",
+          "batch",
+          "category",
+          "school_id",
+          "school_code",
+          "school_name",
+          "initial_quota",
+          "effective_quota",
+          "admitted_count",
+          "remaining_quota",
+          "completion_rate",
+          "min_score",
+          "min_score_tie_rank",
+          "last_admitted"
+        ],
+        "title": "PlanItemStatOut"
       },
       "PlanJuniorAllocationStatOut": {
         "properties": {
@@ -8284,6 +9093,42 @@
           "total_remaining_quota": {
             "type": "integer",
             "title": "Total Remaining Quota"
+          },
+          "batch_admitted": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Admitted"
+          },
+          "plan_states_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan States Total"
+          },
+          "transfer_logs_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transfer Logs Total"
           }
         },
         "type": "object",

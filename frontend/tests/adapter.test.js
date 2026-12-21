@@ -6,11 +6,15 @@ import {
   normalizeCandidateList,
   normalizeCandidateTrace,
   normalizeCompareResult,
+  normalizeInversionList,
   normalizeJuniorResults,
+  normalizePlanItemList,
   normalizePlanResults,
+  normalizePlanStateList,
   normalizeRun,
   normalizeSchoolResults,
   normalizeStats,
+  normalizeTransferLogList,
   normalizeValidateReport,
   pickRuleParams
 } from '../src/api/adapter.js'
@@ -278,4 +282,60 @@ test('fetchAllPages 自动翻页拉全列表', async () => {
     2
   )
   assert.equal(rows.length, 5)
+})
+
+test('normalizePlanItemList / Inversion / PlanState / TransferLog 分页适配', () => {
+  const plans = normalizePlanItemList({
+    items: [
+      {
+        plan_scope: 'QUOTA_ALLOC',
+        ref_plan_id: 11,
+        plan_id: 2,
+        batch: 2,
+        category: 'QUOTA_ALLOC',
+        school_id: 3,
+        school_code: 'H1',
+        school_name: '广雅示范高中',
+        junior_id: 1,
+        junior_name: '华侨中学',
+        initial_quota: 2,
+        effective_quota: 2,
+        admitted_count: 1,
+        remaining_quota: 1,
+        completion_rate: 0.5,
+        min_score: 700,
+        last_admitted: { candidate_id: 2, exam_no: '20260002', name: '李二', total_score: 700, vol_order: 1, tie_rank: 1 }
+      }
+    ],
+    total: 57270,
+    page: 1,
+    page_size: 20
+  })
+  assert.equal(plans.total, 57270)
+  assert.equal(plans.items[0].effective, 2)
+  assert.equal(plans.items[0].completion_rate, 50)
+  assert.equal(plans.items[0].last_admitted.candidate_name, '李二')
+
+  const inv = normalizeInversionList({
+    items: [{ school_name: '南沙示范高中', junior_name: '东风中学', quota_min_score: 672, unified_min_score: 632, diff: 40 }],
+    total: 46039,
+    page: 1,
+    page_size: 20
+  })
+  assert.equal(inv.total, 46039)
+  assert.equal(inv.items[0].diff, 40)
+
+  const ps = normalizePlanStateList({
+    items: [{ batch: 1, school_name: '广雅', initial_quota: 10, transferred_in: 0, transferred_out: 2, admitted_count: 8, remaining_quota: 0 }],
+    total: 57270
+  })
+  assert.equal(ps.items[0].effective, 10)
+  assert.equal(ps.items[0].junior_name, '-')
+
+  const tl = normalizeTransferLogList({
+    items: [{ from_batch: 2, to_batch: 3, school_name: '广雅', from_junior_id: 1, junior_name: '华侨中学', amount: 1, note: 'BATCH2_ROLLOVER' }],
+    total: 7597
+  })
+  assert.equal(tl.items[0].source_batch, 2)
+  assert.equal(tl.items[0].reason, 'BATCH2_ROLLOVER')
 })

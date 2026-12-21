@@ -489,16 +489,21 @@ async function initPage() {
     if (run?.status !== 'SUCCESS' || run.mode !== 'FULL') throw new Error('请选择成功的完整四批模拟作为对照基准。')
     selectedRunId.value = runId
     appStore.setActiveRun(runId)
-    const [schools, plans] = await Promise.all([
-      fetchAllPages((p) => api.getSchoolResults(runId, p)),
-      fetchAllPages((p) => api.getPlanResults(runId, p)),
+    const [schools] = await Promise.all([
+      fetchAllPages((p) => api.getSchoolResults(runId, { ...p, include_allocations: false })),
       searchCandidates()
     ])
     if (version !== pageVersion) return
     highSchools.value = schools.map(s => ({
       id: s.school_id, name: s.school_name, code: s.school_code, unified_batch: s.unified_batch
     }))
-    runPlans.value = plans
+    const derivedPlans = schools.flatMap(s =>
+      Array.isArray(s.batches) ? s.batches.map(batch => ({ school_id: s.school_id, batch })) : []
+    )
+    runPlans.value = derivedPlans.length
+      ? derivedPlans
+      : await fetchAllPages((p) => api.getPlanResults(runId, p))
+    if (version !== pageVersion) return
     let id
     if (query.run === undefined && (query.candidate !== undefined || query.preset !== undefined)) {
       throw new Error('缺少模拟编号，请重新选择。')

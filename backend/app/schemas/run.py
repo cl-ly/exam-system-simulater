@@ -135,6 +135,9 @@ class RunDetailOut(RunOut):
     unadmitted_candidates: int
     total_initial_quota: int
     total_remaining_quota: int
+    batch_admitted: list[int] | None = None
+    plan_states_total: int | None = None
+    transfer_logs_total: int | None = None
 
 
 class RunPlanStateOut(BaseModel):

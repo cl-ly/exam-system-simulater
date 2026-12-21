@@ -161,6 +161,99 @@ export function normalizePlanResults(data) {
   }
 }
 
+export function normalizePlanItemList(data) {
+  const items = (data?.items || []).map((item) => {
+    if (item.effective !== undefined && item.effective_quota === undefined) {
+      return {
+        ...item,
+        min_score: toNullableScore(item.min_score),
+        last_admitted: normalizeLastAdmitted(item.last_admitted)
+      }
+    }
+    return {
+      plan_scope: item.plan_scope,
+      ref_plan_id: item.ref_plan_id,
+      plan_id: item.plan_id,
+      batch: item.batch,
+      category: item.category,
+      school_id: item.school_id,
+      school_code: item.school_code,
+      school_name: item.school_name,
+      junior_id: item.junior_id ?? null,
+      junior_name: item.junior_name || '-',
+      initial: item.initial_quota ?? 0,
+      transferred_in: item.transferred_in ?? 0,
+      transferred_out: item.transferred_out ?? 0,
+      effective: item.effective_quota ?? item.initial_quota ?? 0,
+      admitted: item.admitted_count ?? 0,
+      remain: item.remaining_quota ?? 0,
+      completion_rate: toPercent(item.completion_rate),
+      min_score: toNullableScore(item.min_score),
+      last_admitted: normalizeLastAdmitted(item.last_admitted)
+    }
+  })
+  return {
+    items,
+    total: data?.total ?? items.length,
+    page: data?.page ?? 1,
+    page_size: data?.page_size ?? items.length
+  }
+}
+
+export function normalizeInversionList(data) {
+  const items = data?.items || []
+  return {
+    items,
+    total: data?.total ?? items.length,
+    page: data?.page ?? 1,
+    page_size: data?.page_size ?? items.length
+  }
+}
+
+export function normalizePlanStateList(data) {
+  const items = (data?.items || []).map((ps) => {
+    const initial = ps.initial ?? ps.initial_quota ?? 0
+    const transferredIn = ps.transferred_in ?? 0
+    const transferredOut = ps.transferred_out ?? 0
+    return {
+      ...ps,
+      junior_name: ps.junior_name || (ps.junior_id ? `#${ps.junior_id}` : '-'),
+      initial,
+      transferred_in: transferredIn,
+      transferred_out: transferredOut,
+      effective: ps.effective ?? initial + transferredIn,
+      admitted: ps.admitted ?? ps.admitted_count ?? 0,
+      remain: ps.remain ?? ps.remaining_quota ?? 0
+    }
+  })
+  return {
+    items,
+    total: data?.total ?? items.length,
+    page: data?.page ?? 1,
+    page_size: data?.page_size ?? items.length
+  }
+}
+
+export function normalizeTransferLogList(data) {
+  const items = (data?.items || []).map((t) => {
+    const juniorId = t.junior_id ?? t.from_junior_id ?? null
+    return {
+      ...t,
+      source_batch: t.source_batch ?? t.from_batch,
+      target_batch: t.target_batch ?? t.to_batch,
+      junior_id: juniorId,
+      junior_name: t.junior_name || t.from_junior_name || (juniorId != null ? `#${juniorId}` : '-'),
+      reason: t.reason ?? t.note ?? ''
+    }
+  })
+  return {
+    items,
+    total: data?.total ?? items.length,
+    page: data?.page ?? 1,
+    page_size: data?.page_size ?? items.length
+  }
+}
+
 export function normalizeSchoolResults(data) {
   const items = (data?.items || []).map((row) => {
     if (row.total_quota !== undefined && row.overall_min_score !== undefined) return row
@@ -181,7 +274,8 @@ export function normalizeSchoolResults(data) {
       batch1_admitted: byBatch[1],
       batch2_admitted: byBatch[2],
       batch3_admitted: byBatch[3],
-      batch4_admitted: byBatch[4]
+      batch4_admitted: byBatch[4],
+      batches: [...new Set((row.plans || []).map((plan) => plan.batch))]
     }
   })
   return {

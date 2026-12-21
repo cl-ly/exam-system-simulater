@@ -116,10 +116,22 @@
       </div>
 
       <section class="surface-card">
-        <el-tabs v-model="activeView">
+        <el-tabs v-model="activeView" @tab-change="handleTabChange">
           <el-tab-pane label="学校总体统计" name="schools">
+            <div class="filter-inline">
+              <el-input
+                v-model="schoolKeyword"
+                placeholder="搜高中名称 / 编号"
+                clearable
+                style="width: 210px"
+                @keyup.enter="handleSchoolFilterChange"
+                @clear="handleSchoolFilterChange"
+              />
+              <el-button @click="handleSchoolFilterChange">查询</el-button>
+              <el-button @click="resetSchoolFilters">重置</el-button>
+            </div>
             <div class="table-wrap" role="region" aria-label="学校总体统计表" tabindex="0">
-              <el-table v-loading="loading" :data="schoolStats" border stripe empty-text="暂无学校总体统计">
+              <el-table v-loading="loadingSchools" :data="schoolStats" border stripe empty-text="暂无学校总体统计">
                 <el-table-column prop="school_code" label="编号" width="80" class-name="mono" />
                 <el-table-column prop="school_name" label="高中" min-width="160" />
                 <el-table-column label="统招批次" width="96">
@@ -141,22 +153,45 @@
                 </el-table-column>
                 <el-table-column label="操作" width="96" fixed="right">
                   <template #default="{ row }">
-                    <el-button link type="primary" @click="drillTo({ school_id: row.school_id })">查看名单</el-button>
+                    <el-button link type="primary" @click="drillTo({ school_id: row.school_id, school_name: row.school_name })">查看名单</el-button>
                   </template>
                 </el-table-column>
               </el-table>
             </div>
+            <div class="pagination-row">
+              <span class="total-hint tabular">共 {{ schoolTotal }} 所高中</span>
+              <el-pagination
+                v-model:current-page="schoolPage"
+                v-model:page-size="schoolPageSize"
+                :total="schoolTotal"
+                :page-sizes="[10, 20, 50]"
+                layout="sizes, prev, pager, next"
+                :pager-count="5"
+                @current-change="loadSchools"
+                @size-change="handleSchoolFilterChange"
+              />
+            </div>
           </el-tab-pane>
 
-          <el-tab-pane label="分批/分类计划统计" name="plans">
+          <el-tab-pane label="分批/分类计划统计" name="plans" lazy>
             <div class="filter-inline">
-              <el-select v-model="planBatchFilter" placeholder="全部批次" clearable style="width: 170px">
+              <el-select v-model="planBatchFilter" placeholder="全部批次" clearable style="width: 170px" @change="handlePlanFilterChange">
                 <el-option v-for="b in BATCH_OPTIONS" :key="b.value" :label="b.label" :value="b.value" />
               </el-select>
+              <el-input
+                v-model="planKeyword"
+                placeholder="搜高中 / 初中"
+                clearable
+                style="width: 210px"
+                @keyup.enter="handlePlanFilterChange"
+                @clear="handlePlanFilterChange"
+              />
+              <el-button @click="handlePlanFilterChange">查询</el-button>
+              <el-button @click="resetPlanFilters">重置</el-button>
             </div>
 
             <div class="table-wrap" role="region" aria-label="分批分类计划统计表" tabindex="0">
-              <el-table v-loading="loading" :data="planStats" border stripe empty-text="暂无计划统计数据">
+              <el-table v-loading="loadingPlans" :data="planRows" border stripe empty-text="暂无计划统计数据">
                 <el-table-column label="批次" width="82">
                   <template #default="{ row }">第 {{ row.batch }} 批</template>
                 </el-table-column>
@@ -191,11 +226,36 @@
                 </el-table-column>
               </el-table>
             </div>
+            <div class="pagination-row">
+              <span class="total-hint tabular">共 {{ planTotal }} 条计划</span>
+              <el-pagination
+                v-model:current-page="planPage"
+                v-model:page-size="planPageSize"
+                :total="planTotal"
+                :page-sizes="[10, 20, 50]"
+                layout="sizes, prev, pager, next"
+                :pager-count="5"
+                @current-change="loadPlans"
+                @size-change="handlePlanFilterChange"
+              />
+            </div>
           </el-tab-pane>
 
-          <el-tab-pane label="初中录取汇总" name="juniors">
+          <el-tab-pane label="初中录取汇总" name="juniors" lazy>
+            <div class="filter-inline">
+              <el-input
+                v-model="juniorKeyword"
+                placeholder="搜初中名称 / 编号"
+                clearable
+                style="width: 210px"
+                @keyup.enter="handleJuniorFilterChange"
+                @clear="handleJuniorFilterChange"
+              />
+              <el-button @click="handleJuniorFilterChange">查询</el-button>
+              <el-button @click="resetJuniorFilters">重置</el-button>
+            </div>
             <div class="table-wrap" role="region" aria-label="初中录取汇总表" tabindex="0">
-              <el-table v-loading="loading" :data="juniorStats" border stripe empty-text="暂无初中汇总统计">
+              <el-table v-loading="loadingJuniors" :data="juniorStats" border stripe empty-text="暂无初中汇总统计">
                 <el-table-column prop="junior_code" label="编号" width="80" class-name="mono" />
                 <el-table-column prop="junior_name" label="生源初中" min-width="180" />
                 <el-table-column prop="candidate_count" label="考生数" width="88" align="right" class-name="mono" />
@@ -216,14 +276,27 @@
                 </el-table-column>
                 <el-table-column label="操作" width="96" fixed="right">
                   <template #default="{ row }">
-                    <el-button link type="primary" @click="drillTo({ junior_id: row.junior_id })">查看名单</el-button>
+                    <el-button link type="primary" @click="drillTo({ junior_id: row.junior_id, junior_name: row.junior_name })">查看名单</el-button>
                   </template>
                 </el-table-column>
               </el-table>
             </div>
+            <div class="pagination-row">
+              <span class="total-hint tabular">共 {{ juniorTotal }} 所初中</span>
+              <el-pagination
+                v-model:current-page="juniorPage"
+                v-model:page-size="juniorPageSize"
+                :total="juniorTotal"
+                :page-sizes="[10, 20, 50]"
+                layout="sizes, prev, pager, next"
+                :pager-count="5"
+                @current-change="loadJuniors"
+                @size-change="handleJuniorFilterChange"
+              />
+            </div>
           </el-tab-pane>
 
-          <el-tab-pane label="考生结果与轨迹" name="candidates">
+          <el-tab-pane label="考生结果与轨迹" name="candidates" lazy>
             <div class="filter-inline">
               <el-input
                 v-model="candKeyword"
@@ -237,7 +310,11 @@
                 v-model="candSchoolFilter"
                 placeholder="录取高中"
                 clearable
-                style="width: 165px"
+                filterable
+                remote
+                :remote-method="searchHighSchools"
+                :loading="loadingSchoolOpts"
+                style="width: 175px"
                 @change="handleCandFilterChange"
               >
                 <el-option v-for="s in highSchools" :key="s.id" :label="s.name" :value="s.id" />
@@ -246,7 +323,11 @@
                 v-model="candJuniorFilter"
                 placeholder="生源初中"
                 clearable
-                style="width: 165px"
+                filterable
+                remote
+                :remote-method="searchJuniorSchools"
+                :loading="loadingJuniorOpts"
+                style="width: 175px"
                 @change="handleCandFilterChange"
               >
                 <el-option v-for="s in juniorSchools" :key="s.id" :label="s.name" :value="s.id" />
@@ -264,11 +345,15 @@
                 v-model="candPlanFilter"
                 placeholder="按招生计划筛选"
                 clearable
-                style="width: 210px"
-                @change="handleCandFilterChange"
+                filterable
+                remote
+                :remote-method="searchPlanOptions"
+                :loading="loadingPlanOpts"
+                style="width: 230px"
+                @change="handleCandPlanSelect"
               >
                 <el-option
-                  v-for="p in allPlanOptions"
+                  v-for="p in planOptionList"
                   :key="p.key"
                   :label="p.label"
                   :value="p.key"
@@ -325,9 +410,22 @@
             </div>
           </el-tab-pane>
 
-          <el-tab-pane label="名额分配倒挂" name="inversions">
+          <el-tab-pane label="名额分配倒挂" name="inversions" lazy>
+            <div class="filter-inline">
+              <el-input
+                v-model="inversionKeyword"
+                placeholder="搜高中 / 初中"
+                clearable
+                style="width: 210px"
+                @keyup.enter="handleInversionFilterChange"
+                @clear="handleInversionFilterChange"
+              />
+              <el-button @click="handleInversionFilterChange">查询</el-button>
+              <el-button @click="resetInversionFilters">重置</el-button>
+            </div>
             <div class="table-wrap" role="region" aria-label="名额分配倒挂清单" tabindex="0">
               <el-table
+                v-loading="loadingInversions"
                 :data="inversions"
                 border
                 stripe
@@ -343,6 +441,19 @@
                   </template>
                 </el-table-column>
               </el-table>
+            </div>
+            <div class="pagination-row">
+              <span class="total-hint tabular">共 {{ inversionTotal }} 条倒挂记录</span>
+              <el-pagination
+                v-model:current-page="inversionPage"
+                v-model:page-size="inversionPageSize"
+                :total="inversionTotal"
+                :page-sizes="[10, 20, 50]"
+                layout="sizes, prev, pager, next"
+                :pager-count="5"
+                @current-change="loadInversions"
+                @size-change="handleInversionFilterChange"
+              />
             </div>
           </el-tab-pane>
         </el-tabs>
@@ -423,7 +534,6 @@ import { BarChart, LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent, MarkLineComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { api } from '@/api/client'
-import { fetchAllPages } from '@/api/adapter'
 import { BATCH_OPTIONS, reasonText, reasonTagType } from '@/constants/reasons'
 import { useAppStore } from '@/stores/app'
 
@@ -443,32 +553,66 @@ const matches = ref(null)
 const examples = ref([])
 const searchMessage = ref('')
 const suggestions = computed(() => matches.value ?? examples.value)
+
 let pageRequest = 0
 let searchRequest = 0
+let schoolRequest = 0
+let planRequest = 0
+let juniorRequest = 0
+let inversionRequest = 0
 let listRequest = 0
 let traceRequest = 0
+
 const selectedRunId = ref(null)
 const loading = ref(true)
+const loadingSchools = ref(false)
+const loadingPlans = ref(false)
+const loadingJuniors = ref(false)
+const loadingInversions = ref(false)
 const loadingCands = ref(false)
 const loadingTrace = ref(false)
+const loadingSchoolOpts = ref(false)
+const loadingJuniorOpts = ref(false)
+const loadingPlanOpts = ref(false)
 const loadError = ref('')
 const activeView = ref('schools')
+const loadedTabs = ref(new Set())
 
 const runRuleParams = ref(null)
 const overview = ref({ total_quota: 0, total_effective: 0, total_admitted: 0, completion_rate: 0, unadmitted_count: 0 })
-const inversions = ref([])
+
 const schoolStats = ref([])
+const schoolKeyword = ref('')
+const schoolPage = ref(1)
+const schoolPageSize = ref(20)
+const schoolTotal = ref(0)
+
+const planRows = ref([])
+const planBatchFilter = ref(null)
+const planKeyword = ref('')
+const planPage = ref(1)
+const planPageSize = ref(20)
+const planTotal = ref(0)
+
 const juniorStats = ref([])
+const juniorKeyword = ref('')
+const juniorPage = ref(1)
+const juniorPageSize = ref(20)
+const juniorTotal = ref(0)
 const hasJuniorBatchBreakdown = computed(() => juniorStats.value.some((r) => r.batch1_admitted !== null))
-const allPlansCache = ref([])
-const planStats = computed(() => planBatchFilter.value
-  ? allPlansCache.value.filter((p) => p.batch === planBatchFilter.value)
-  : allPlansCache.value)
+
+const inversions = ref([])
+const inversionKeyword = ref('')
+const inversionPage = ref(1)
+const inversionPageSize = ref(20)
+const inversionTotal = ref(0)
+
 const candidateRows = ref([])
 const highSchools = ref([])
 const juniorSchools = ref([])
+const planOptionList = ref([])
+const selectedPlanMeta = ref(null)
 
-const planBatchFilter = ref(null)
 const candKeyword = ref('')
 const candSchoolFilter = ref(null)
 const candJuniorFilter = ref(null)
@@ -481,6 +625,7 @@ const candTotal = ref(0)
 const drawerVisible = ref(false)
 const traceData = ref(null)
 const traceError = ref('')
+const planLastAdmittedMap = ref({})
 
 const scoreChartRef = ref(null)
 const batchChartRef = ref(null)
@@ -497,6 +642,18 @@ function recordLabel(run) {
   return `${run.is_example ? '案例' : '模拟'} #${run.id} · ${state}`
 }
 
+function planOptionItem(p) {
+  return {
+    key: `${p.plan_scope}:${p.ref_plan_id}`,
+    label: `第${p.batch}批 · ${p.school_name}${p.junior_id ? ` (${p.junior_name})` : ''}`,
+    meta: p
+  }
+}
+
+function planMetricKey(batch, schoolId, juniorId) {
+  return `${batch}:${schoolId}:${batch === 2 ? (juniorId ?? '') : ''}`
+}
+
 function explainStep(step) {
   if (step.action === 'ADMIT') return '符合录取条件，获得该校名额，后续志愿不再参与投档。'
   if (step.reason_code === 'BELOW_L' && runRuleParams.value?.line_min != null) {
@@ -504,9 +661,7 @@ function explainStep(step) {
   }
   if (step.reason_code === 'QUOTA_FULL') {
     const juniorId = step.junior_id ?? traceData.value.candidate.junior_id
-    const last = allPlansCache.value.find((p) =>
-      p.school_id === step.school_id && p.batch === step.batch && (p.batch !== 2 || p.junior_id === juniorId)
-    )?.last_admitted
+    const last = planLastAdmittedMap.value[planMetricKey(step.batch, step.school_id, juniorId)]
     if (!last) return '轮到该志愿时，计划名额已用完。'
     const params = runRuleParams.value
     const band = params && buildGradientBands(params.line_g1, params.line_delta, params.line_min)
@@ -535,13 +690,6 @@ const traceSummary = computed(() => {
   }
   return [...new Set(logs.map((l) => l.reason_code && reasonText(l.reason_code)).filter(Boolean))].join('、') || '没有找到这些志愿的投档记录。'
 })
-
-const allPlanOptions = computed(() =>
-  allPlansCache.value.map((p) => ({
-    key: `${p.plan_scope}:${p.ref_plan_id}`,
-    label: `第${p.batch}批 · ${p.school_name}${p.junior_id ? ` (${p.junior_name})` : ''}`
-  }))
-)
 
 function handleResize() {
   scoreChart?.resize()
@@ -649,6 +797,227 @@ async function findCandidate() {
   }
 }
 
+async function loadSchools() {
+  if (!selectedRunId.value) return
+  const request = ++schoolRequest
+  loadingSchools.value = true
+  try {
+    const res = await api.getSchoolResults(selectedRunId.value, {
+      keyword: schoolKeyword.value.trim() || undefined,
+      include_allocations: false,
+      page: schoolPage.value,
+      page_size: schoolPageSize.value
+    })
+    if (request !== schoolRequest) return
+    schoolStats.value = res.items || []
+    schoolTotal.value = res.total ?? schoolStats.value.length
+    loadedTabs.value.add('schools')
+    if (!highSchools.value.length && schoolStats.value.length) {
+      highSchools.value = schoolStats.value.map((s) => ({ id: s.school_id, name: s.school_name }))
+    }
+  } catch (err) {
+    if (request !== schoolRequest) return
+    schoolStats.value = []
+    schoolTotal.value = 0
+    ElMessage.error(err.message || '加载学校统计失败')
+  } finally {
+    if (request === schoolRequest) loadingSchools.value = false
+  }
+}
+
+function handleSchoolFilterChange() {
+  schoolPage.value = 1
+  loadSchools()
+}
+
+function resetSchoolFilters() {
+  schoolKeyword.value = ''
+  schoolPage.value = 1
+  loadSchools()
+}
+
+async function loadPlans() {
+  if (!selectedRunId.value) return
+  const request = ++planRequest
+  loadingPlans.value = true
+  try {
+    const res = await api.getPlanItems(selectedRunId.value, {
+      batch: planBatchFilter.value || undefined,
+      keyword: planKeyword.value.trim() || undefined,
+      page: planPage.value,
+      page_size: planPageSize.value
+    })
+    if (request !== planRequest) return
+    planRows.value = res.items || []
+    planTotal.value = res.total ?? planRows.value.length
+    loadedTabs.value.add('plans')
+  } catch (err) {
+    if (request !== planRequest) return
+    planRows.value = []
+    planTotal.value = 0
+    ElMessage.error(err.message || '加载计划统计失败')
+  } finally {
+    if (request === planRequest) loadingPlans.value = false
+  }
+}
+
+function handlePlanFilterChange() {
+  planPage.value = 1
+  loadPlans()
+}
+
+function resetPlanFilters() {
+  planBatchFilter.value = null
+  planKeyword.value = ''
+  planPage.value = 1
+  loadPlans()
+}
+
+async function loadJuniors() {
+  if (!selectedRunId.value) return
+  const request = ++juniorRequest
+  loadingJuniors.value = true
+  try {
+    const res = await api.getJuniorResults(selectedRunId.value, {
+      keyword: juniorKeyword.value.trim() || undefined,
+      page: juniorPage.value,
+      page_size: juniorPageSize.value
+    })
+    if (request !== juniorRequest) return
+    juniorStats.value = res.items || []
+    juniorTotal.value = res.total ?? juniorStats.value.length
+    loadedTabs.value.add('juniors')
+    if (!juniorSchools.value.length && juniorStats.value.length) {
+      juniorSchools.value = juniorStats.value.map((s) => ({ id: s.junior_id, name: s.junior_name }))
+    }
+  } catch (err) {
+    if (request !== juniorRequest) return
+    juniorStats.value = []
+    juniorTotal.value = 0
+    ElMessage.error(err.message || '加载初中统计失败')
+  } finally {
+    if (request === juniorRequest) loadingJuniors.value = false
+  }
+}
+
+function handleJuniorFilterChange() {
+  juniorPage.value = 1
+  loadJuniors()
+}
+
+function resetJuniorFilters() {
+  juniorKeyword.value = ''
+  juniorPage.value = 1
+  loadJuniors()
+}
+
+async function loadInversions() {
+  if (!selectedRunId.value) return
+  const request = ++inversionRequest
+  loadingInversions.value = true
+  try {
+    const res = await api.getInversions(selectedRunId.value, {
+      keyword: inversionKeyword.value.trim() || undefined,
+      page: inversionPage.value,
+      page_size: inversionPageSize.value
+    })
+    if (request !== inversionRequest) return
+    inversions.value = res.items || []
+    inversionTotal.value = res.total ?? inversions.value.length
+    loadedTabs.value.add('inversions')
+  } catch (err) {
+    if (request !== inversionRequest) return
+    inversions.value = []
+    inversionTotal.value = 0
+    ElMessage.error(err.message || '加载倒挂记录失败')
+  } finally {
+    if (request === inversionRequest) loadingInversions.value = false
+  }
+}
+
+function handleInversionFilterChange() {
+  inversionPage.value = 1
+  loadInversions()
+}
+
+function resetInversionFilters() {
+  inversionKeyword.value = ''
+  inversionPage.value = 1
+  loadInversions()
+}
+
+async function searchHighSchools(query = '') {
+  if (!selectedRunId.value) return
+  loadingSchoolOpts.value = true
+  try {
+    const res = await api.getSchoolResults(selectedRunId.value, {
+      keyword: query.trim() || undefined,
+      include_allocations: false,
+      page: 1,
+      page_size: 50
+    })
+    const mapped = (res.items || []).map((s) => ({ id: s.school_id, name: s.school_name }))
+    if (candSchoolFilter.value && !mapped.some((s) => s.id === candSchoolFilter.value)) {
+      const existing = highSchools.value.find((s) => s.id === candSchoolFilter.value)
+      if (existing) mapped.unshift(existing)
+    }
+    highSchools.value = mapped
+  } catch {
+    // Keep existing options.
+  } finally {
+    loadingSchoolOpts.value = false
+  }
+}
+
+async function searchJuniorSchools(query = '') {
+  if (!selectedRunId.value) return
+  loadingJuniorOpts.value = true
+  try {
+    const res = await api.getJuniorResults(selectedRunId.value, {
+      keyword: query.trim() || undefined,
+      page: 1,
+      page_size: 50
+    })
+    const mapped = (res.items || []).map((s) => ({ id: s.junior_id, name: s.junior_name }))
+    if (candJuniorFilter.value && !mapped.some((s) => s.id === candJuniorFilter.value)) {
+      const existing = juniorSchools.value.find((s) => s.id === candJuniorFilter.value)
+      if (existing) mapped.unshift(existing)
+    }
+    juniorSchools.value = mapped
+  } catch {
+    // Keep existing options.
+  } finally {
+    loadingJuniorOpts.value = false
+  }
+}
+
+async function searchPlanOptions(query = '') {
+  if (!selectedRunId.value) return
+  loadingPlanOpts.value = true
+  try {
+    const res = await api.getPlanItems(selectedRunId.value, {
+      keyword: query.trim() || undefined,
+      page: 1,
+      page_size: 30
+    })
+    const mapped = (res.items || []).map(planOptionItem)
+    if (selectedPlanMeta.value) {
+      const selectedOpt = planOptionItem(selectedPlanMeta.value)
+      if (!mapped.some((o) => o.key === selectedOpt.key)) mapped.unshift(selectedOpt)
+    }
+    planOptionList.value = mapped
+  } catch {
+    // Keep existing options.
+  } finally {
+    loadingPlanOpts.value = false
+  }
+}
+
+function handleCandPlanSelect(val) {
+  selectedPlanMeta.value = planOptionList.value.find((o) => o.key === val)?.meta || null
+  handleCandFilterChange()
+}
+
 async function loadCandidates() {
   if (!selectedRunId.value) return
   const request = ++listRequest
@@ -662,19 +1031,18 @@ async function loadCandidates() {
       page: candPage.value,
       page_size: candPageSize.value
     }
-    if (candPlanFilter.value) {
-      const matched = allPlansCache.value.find((p) => `${p.plan_scope}:${p.ref_plan_id}` === candPlanFilter.value)
-      if (matched) {
-        params.plan_scope = matched.plan_scope
-        params.ref_plan_id = matched.ref_plan_id
-        params.plan_id = matched.plan_id ?? matched.ref_plan_id
-        if (matched.junior_id != null) params.plan_junior_id = matched.junior_id
-      }
+    if (candPlanFilter.value && selectedPlanMeta.value) {
+      const matched = selectedPlanMeta.value
+      params.plan_scope = matched.plan_scope
+      params.ref_plan_id = matched.ref_plan_id
+      params.plan_id = matched.plan_id ?? matched.ref_plan_id
+      if (matched.junior_id != null) params.plan_junior_id = matched.junior_id
     }
     const res = await api.getCandidateResults(selectedRunId.value, params)
     if (request !== listRequest) return
     candidateRows.value = res.items || []
     candTotal.value = res.total ?? candidateRows.value.length
+    loadedTabs.value.add('candidates')
   } catch (err) {
     if (request !== listRequest) return
     candidateRows.value = []
@@ -696,6 +1064,7 @@ function clearFilters() {
   candJuniorFilter.value = null
   candBatchFilter.value = null
   candPlanFilter.value = ''
+  selectedPlanMeta.value = null
   candPage.value = 1
 }
 
@@ -704,13 +1073,50 @@ function resetCandFilters() {
   loadCandidates()
 }
 
-function drillTo({ school_id, junior_id, batch, plan_scope, ref_plan_id }) {
+function ensureCandidateTabOptions() {
+  if (!highSchools.value.length) searchHighSchools()
+  if (!juniorSchools.value.length) searchJuniorSchools()
+  if (!planOptionList.value.length) searchPlanOptions()
+}
+
+function handleTabChange(name) {
+  if (!selectedRunId.value) return
+  if (name === 'schools' && !loadedTabs.value.has('schools')) loadSchools()
+  else if (name === 'plans' && !loadedTabs.value.has('plans')) loadPlans()
+  else if (name === 'juniors' && !loadedTabs.value.has('juniors')) loadJuniors()
+  else if (name === 'inversions' && !loadedTabs.value.has('inversions')) loadInversions()
+  else if (name === 'candidates') {
+    ensureCandidateTabOptions()
+    if (!loadedTabs.value.has('candidates')) loadCandidates()
+  }
+}
+
+function drillTo(row) {
+  const { school_id, school_name, junior_id, junior_name, batch, plan_scope, ref_plan_id } = row
   clearFilters()
-  candSchoolFilter.value = school_id || null
-  candJuniorFilter.value = junior_id || null
+  if (school_id) {
+    candSchoolFilter.value = school_id
+    if (school_name && !highSchools.value.some((s) => s.id === school_id)) {
+      highSchools.value = [{ id: school_id, name: school_name }, ...highSchools.value]
+    }
+  }
+  if (junior_id) {
+    candJuniorFilter.value = junior_id
+    if (junior_name && !juniorSchools.value.some((s) => s.id === junior_id)) {
+      juniorSchools.value = [{ id: junior_id, name: junior_name }, ...juniorSchools.value]
+    }
+  }
   candBatchFilter.value = batch || null
-  if (ref_plan_id != null) candPlanFilter.value = `${plan_scope}:${ref_plan_id}`
+  if (ref_plan_id != null) {
+    selectedPlanMeta.value = row
+    const opt = planOptionItem(row)
+    candPlanFilter.value = opt.key
+    if (!planOptionList.value.some((o) => o.key === opt.key)) {
+      planOptionList.value = [opt, ...planOptionList.value]
+    }
+  }
   activeView.value = 'candidates'
+  ensureCandidateTabOptions()
   loadCandidates()
 }
 
@@ -726,6 +1132,40 @@ function closeTrace() {
 
 function validId(value) {
   return typeof value === 'string' && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))
+}
+
+async function hydrateTracePlanMetrics(trace, request) {
+  const missing = []
+  const seen = new Set()
+  for (const step of trace.logs || []) {
+    if (step.reason_code !== 'QUOTA_FULL' || !step.school_id || !step.batch) continue
+    const jid = step.batch === 2 ? (step.junior_id ?? trace.candidate?.junior_id) : null
+    const key = planMetricKey(step.batch, step.school_id, jid)
+    if (key in planLastAdmittedMap.value || seen.has(key)) continue
+    seen.add(key)
+    missing.push({ key, batch: step.batch, school_id: step.school_id, junior_id: jid })
+  }
+  if (!missing.length) return
+  const results = await Promise.all(
+    missing.map(async (item) => {
+      try {
+        const res = await api.getPlanItems(selectedRunId.value, {
+          batch: item.batch,
+          school_id: item.school_id,
+          junior_id: item.batch === 2 ? item.junior_id : undefined,
+          page: 1,
+          page_size: 1
+        })
+        return [item.key, res.items?.[0]?.last_admitted || null]
+      } catch {
+        return [item.key, null]
+      }
+    })
+  )
+  if (request !== traceRequest) return
+  const next = { ...planLastAdmittedMap.value }
+  for (const [k, v] of results) next[k] = v
+  planLastAdmittedMap.value = next
 }
 
 async function loadTrace() {
@@ -749,6 +1189,7 @@ async function loadTrace() {
       return
     }
     traceData.value = trace
+    await hydrateTracePlanMetrics(trace, request)
   } catch {
     if (request === traceRequest) traceError.value = '无法读取该考生的投档记录，请重新查找。'
   } finally {
@@ -771,6 +1212,10 @@ async function initPage() {
   const request = ++pageRequest
   traceRequest++
   listRequest++
+  schoolRequest++
+  planRequest++
+  juniorRequest++
+  inversionRequest++
   drawerVisible.value = false
   selectedRunId.value = null
   ready.value = false
@@ -779,7 +1224,28 @@ async function initPage() {
   clearFilters()
   clearSearch()
   searchTerm.value = ''
+  schoolKeyword.value = ''
+  schoolPage.value = 1
+  schoolStats.value = []
+  schoolTotal.value = 0
   planBatchFilter.value = null
+  planKeyword.value = ''
+  planPage.value = 1
+  planRows.value = []
+  planTotal.value = 0
+  juniorKeyword.value = ''
+  juniorPage.value = 1
+  juniorStats.value = []
+  juniorTotal.value = 0
+  inversionKeyword.value = ''
+  inversionPage.value = 1
+  inversions.value = []
+  inversionTotal.value = 0
+  highSchools.value = []
+  juniorSchools.value = []
+  planOptionList.value = []
+  planLastAdmittedMap.value = {}
+  loadedTabs.value = new Set()
   loadError.value = ''
   try {
     await appStore.refreshRuns()
@@ -803,24 +1269,27 @@ async function initPage() {
       return
     }
     appStore.setActiveRun(id)
-    const [stats, schools, juniors, plans] = await Promise.all([
-      api.getStats(id),
-      fetchAllPages((p) => api.getSchoolResults(id, p)),
-      fetchAllPages((p) => api.getJuniorResults(id, p)),
-      fetchAllPages((p) => api.getPlanResults(id, p))
+    const tabTask =
+      activeView.value === 'plans'
+        ? loadPlans()
+        : activeView.value === 'juniors'
+          ? loadJuniors()
+          : activeView.value === 'inversions'
+            ? loadInversions()
+            : activeView.value === 'candidates'
+              ? Promise.resolve()
+              : loadSchools()
+
+    const [stats] = await Promise.all([
+      api.getStats(id, { includeDetails: false }),
+      tabTask,
+      loadCandidates()
     ])
     if (request !== pageRequest) return
     runRuleParams.value = stats.rule_params || record.rule_params
     overview.value = stats.overview
-    inversions.value = stats.inversions || []
-    schoolStats.value = schools
-    juniorStats.value = juniors
-    allPlansCache.value = plans
-    highSchools.value = schoolStats.value.map((s) => ({ id: s.school_id, name: s.school_name }))
-    juniorSchools.value = juniorStats.value.map((s) => ({ id: s.junior_id, name: s.junior_name }))
-    await loadCandidates()
-    if (request !== pageRequest) return
     examples.value = candidateRows.value.slice().sort((a, b) => Number(a.admitted) - Number(b.admitted)).slice(0, 3)
+    if (activeView.value === 'candidates') ensureCandidateTabOptions()
     ready.value = true
     loading.value = false
     await nextTick()
@@ -881,6 +1350,10 @@ onMounted(() => {
 onBeforeUnmount(() => {
   pageRequest++
   searchRequest++
+  schoolRequest++
+  planRequest++
+  juniorRequest++
+  inversionRequest++
   listRequest++
   traceRequest++
   window.removeEventListener('resize', handleResize)
@@ -1005,7 +1478,6 @@ onBeforeUnmount(() => {
 .timeline .trace-meta {
   font-size: 0.8125rem;
 }
-
 
 .kpi-grid {
   display: grid;

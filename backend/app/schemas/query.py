@@ -243,6 +243,41 @@ class RunOverviewStatsOut(BaseModel):
     completion_rate: float
 
 
+class PlanItemStatOut(BaseModel):
+    plan_scope: Literal["PLAN", "QUOTA_ALLOC"]
+    ref_plan_id: int
+    plan_id: int
+    batch: int
+    category: str
+    school_id: int
+    school_code: str
+    school_name: str
+    junior_id: int | None = None
+    junior_name: str = "-"
+    initial_quota: int
+    transferred_in: int = 0
+    transferred_out: int = 0
+    effective_quota: int
+    admitted_count: int
+    remaining_quota: int
+    completion_rate: float
+    min_score: IntOrNoAdmission
+    min_score_tie_rank: IntOrNoAdmission
+    last_admitted: LastAdmittedOrNone
+
+
+class InversionItemOut(BaseModel):
+    school_id: int
+    school_code: str
+    school_name: str
+    junior_id: int
+    junior_code: str
+    junior_name: str
+    quota_min_score: int
+    unified_min_score: int
+    diff: int
+
+
 class RunStatsOut(BaseModel):
     rule_params: dict
     inversions: list[dict]

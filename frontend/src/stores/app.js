@@ -57,7 +57,7 @@ export const useAppStore = defineStore('app', () => {
     const cached = runs.value.find(run => run.id === id)
     if (cached) return cached
     const mode = mockMode.value
-    const record = await api.getRun(id)
+    const record = await api.getRun(id, { includeDetails: false })
     if (mode !== mockMode.value || record?.id !== id) return null
     if (!runs.value.some(run => run.id === id)) runs.value.push(record)
     return record

@@ -10,8 +10,10 @@ from app.schemas.query import (
     CandidateRunSummaryOut,
     HighSchoolRunDetailOut,
     HighSchoolRunSummaryOut,
+    InversionItemOut,
     JuniorSchoolRunDetailOut,
     JuniorSchoolRunSummaryOut,
+    PlanItemStatOut,
     PlanRunDetailOut,
     PlanRunStatOut,
     RunStatsOut,
@@ -108,8 +110,13 @@ def query_high_schools(
     run_id: int,
     unified_batch: int | None = Query(default=None, ge=3, le=4),
     keyword: str | None = Query(default=None),
+    include_allocations: bool = Query(default=True),
     db: Session = Depends(get_db),
 ) -> list[HighSchoolRunSummaryOut]:
+    if not include_allocations:
+        return query_service.query_run_high_schools_fast(
+            db, run_id, unified_batch=unified_batch, keyword=keyword
+        )
     return query_service.query_run_high_schools(
         db, run_id, unified_batch=unified_batch, keyword=keyword
     )
@@ -168,20 +175,96 @@ def query_junior_school_detail(
     response_model=RunStatsOut,
     summary="统计总览（总体、分数分布、分批、分校与分计划最低分/末位考生）",
 )
-def get_run_stats(run_id: int, db: Session = Depends(get_db)) -> RunStatsOut:
+def get_run_stats(
+    run_id: int,
+    include_details: bool = Query(default=True),
+    db: Session = Depends(get_db),
+) -> RunStatsOut:
+    if not include_details:
+        return query_service.get_run_stats_summary(db, run_id)
     return query_service.get_run_stats(db, run_id)
 
 
-def school_page(run_id: int, unified_batch: int | None = Query(None, ge=3, le=4),
-                keyword: str | None = None, page: int = Query(1, ge=1),
-                page_size: int = Query(20, ge=1, le=500), db: Session = Depends(get_db)
-                ) -> PaginatedResponse[HighSchoolRunSummaryOut]:
+def school_page(
+    run_id: int,
+    unified_batch: int | None = Query(None, ge=3, le=4),
+    keyword: str | None = None,
+    include_allocations: bool = Query(default=True),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=500),
+    db: Session = Depends(get_db),
+) -> PaginatedResponse[HighSchoolRunSummaryOut]:
+    if not include_allocations:
+        return query_service.query_run_high_schools_page(
+            db,
+            run_id,
+            unified_batch=unified_batch,
+            keyword=keyword,
+            page=page,
+            page_size=page_size,
+        )
     rows = query_service.query_run_high_schools(db, run_id, unified_batch=unified_batch, keyword=keyword)
-    return PaginatedResponse(items=rows[(page-1)*page_size:page*page_size], total=len(rows), page=page, page_size=page_size)
+    return PaginatedResponse(
+        items=rows[(page - 1) * page_size : page * page_size],
+        total=len(rows),
+        page=page,
+        page_size=page_size,
+    )
 
 
-def junior_page(run_id: int, keyword: str | None = None, page: int = Query(1, ge=1),
-                page_size: int = Query(20, ge=1, le=500), db: Session = Depends(get_db)
-                ) -> PaginatedResponse[JuniorSchoolRunSummaryOut]:
+def junior_page(
+    run_id: int,
+    keyword: str | None = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=500),
+    db: Session = Depends(get_db),
+) -> PaginatedResponse[JuniorSchoolRunSummaryOut]:
     rows = query_service.query_run_junior_schools(db, run_id, keyword=keyword)
-    return PaginatedResponse(items=rows[(page-1)*page_size:page*page_size], total=len(rows), page=page, page_size=page_size)
+    return PaginatedResponse(
+        items=rows[(page - 1) * page_size : page * page_size],
+        total=len(rows),
+        page=page,
+        page_size=page_size,
+    )
+
+
+def plan_items_page(
+    run_id: int,
+    batch: int | None = Query(default=None, ge=1, le=4),
+    school_id: int | None = Query(default=None),
+    junior_id: int | None = Query(default=None),
+    keyword: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=200),
+    db: Session = Depends(get_db),
+) -> PaginatedResponse[PlanItemStatOut]:
+    return query_service.query_run_plan_items(
+        db,
+        run_id,
+        batch=batch,
+        school_id=school_id,
+        junior_id=junior_id,
+        keyword=keyword,
+        page=page,
+        page_size=page_size,
+    )
+
+
+def inversions_page(
+    run_id: int,
+    school_id: int | None = Query(default=None),
+    junior_id: int | None = Query(default=None),
+    keyword: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=200),
+    db: Session = Depends(get_db),
+) -> PaginatedResponse[InversionItemOut]:
+    return query_service.query_run_inversions(
+        db,
+        run_id,
+        school_id=school_id,
+        junior_id=junior_id,
+        keyword=keyword,
+        page=page,
+        page_size=page_size,
+    )

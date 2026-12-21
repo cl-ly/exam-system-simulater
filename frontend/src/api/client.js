@@ -2,17 +2,20 @@ import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import { mockRequest, isMockEnabled } from './mock'
 import {
-  fetchAllPages,
   normalizeAdmissionAsCandidate,
   normalizeCandidateList,
   normalizeCandidateTrace,
   normalizeCompareResult,
+  normalizeInversionList,
   normalizeJuniorResults,
+  normalizePlanItemList,
   normalizePlanResults,
+  normalizePlanStateList,
   normalizeRun,
   normalizeRunList,
   normalizeSchoolResults,
   normalizeStats,
+  normalizeTransferLogList,
   normalizeValidateReport
 } from './adapter'
 
@@ -73,29 +76,15 @@ async function queryBackendPlanCandidates(runId, params) {
     plan_id,
     batch,
     school_id,
-    junior_id: plan_junior_id ?? junior_id
-  }
-  if (!keyword) {
-    const res = await request({ method: 'GET', url: `/runs/${runId}/admissions`, params: { ...admParams, page, page_size } })
-    return {
-      ...res,
-      items: (res?.items || []).map(normalizeAdmissionAsCandidate)
-    }
-  }
-  const kw = keyword.toLowerCase()
-  const all = await fetchAllPages(
-    (p) => request({ method: 'GET', url: `/runs/${runId}/admissions`, params: p }),
-    admParams
-  )
-  const filtered = all
-    .map(normalizeAdmissionAsCandidate)
-    .filter((row) => row.name.toLowerCase().includes(kw) || row.exam_no.toLowerCase().includes(kw))
-  const start = (page - 1) * page_size
-  return {
-    items: filtered.slice(start, start + page_size),
-    total: filtered.length,
+    junior_id: plan_junior_id ?? junior_id,
+    keyword: keyword || undefined,
     page,
     page_size
+  }
+  const res = await request({ method: 'GET', url: `/runs/${runId}/admissions`, params: admParams })
+  return {
+    ...res,
+    items: (res?.items || []).map(normalizeAdmissionAsCandidate)
   }
 }
 
@@ -123,26 +112,91 @@ export const api = {
     const data = await request({ method: 'GET', url: '/runs', params })
     return isMockEnabled() ? data : normalizeRunList(data)
   },
-  getRun: async (runId) => {
-    const data = await request({ method: 'GET', url: `/runs/${runId}` })
+  getRun: async (runId, options = {}) => {
+    const params = !isMockEnabled() && options.includeDetails === false ? { include_details: false } : undefined
+    const data = await request({ method: 'GET', url: `/runs/${runId}`, params })
     return isMockEnabled() ? data : normalizeRun(data)
   },
+  getRunPlanStates: async (runId, params = {}) => {
+    const data = await request({ method: 'GET', url: `/runs/${runId}/plan-states`, params })
+    return normalizePlanStateList(data)
+  },
+  getRunTransferLogs: async (runId, params = {}) => {
+    const data = await request({ method: 'GET', url: `/runs/${runId}/transfer-logs`, params })
+    return normalizeTransferLogList(data)
+  },
 
-  getStats: async (runId) => {
-    const data = await request({ method: 'GET', url: `/stats/${runId}` })
+  getStats: async (runId, options = {}) => {
+    const params = !isMockEnabled() && options.includeDetails === false ? { include_details: false } : undefined
+    const data = await request({ method: 'GET', url: `/stats/${runId}`, params })
     return isMockEnabled() ? data : normalizeStats(data)
   },
   getPlanResults: async (runId, params) => {
     const data = await request({ method: 'GET', url: `/results/${runId}/plans`, params })
     return isMockEnabled() ? data : normalizePlanResults(data)
   },
-  getSchoolResults: async (runId, params) => {
-    const data = await request({ method: 'GET', url: `/results/${runId}/schools`, params })
-    return isMockEnabled() ? data : normalizeSchoolResults(data)
+  getPlanItems: async (runId, params = {}) => {
+    if (isMockEnabled()) {
+      const { batch, school_id, junior_id, keyword, page = 1, page_size = 20 } = params
+      const data = await request({ method: 'GET', url: `/results/${runId}/plans`, params: { batch, page: 1, page_size: 5000 } })
+      const kw = (keyword || '').trim().toLowerCase()
+      const filtered = (data?.items || []).filter((item) => {
+        if (batch != null && item.batch !== batch) return false
+        if (school_id != null && item.school_id !== school_id) return false
+        if (junior_id != null && item.junior_id !== junior_id) return false
+        if (kw && !(item.school_name || '').toLowerCase().includes(kw) && !(item.junior_name || '').toLowerCase().includes(kw)) {
+          return false
+        }
+        return true
+      })
+      const start = (page - 1) * page_size
+      return normalizePlanItemList({ items: filtered.slice(start, start + page_size), total: filtered.length, page, page_size })
+    }
+    const data = await request({ method: 'GET', url: `/results/${runId}/plan-items`, params })
+    return normalizePlanItemList(data)
   },
-  getJuniorResults: async (runId, params) => {
+  getSchoolResults: async (runId, params = {}) => {
+    if (isMockEnabled()) {
+      const { keyword, page = 1, page_size = 20 } = params
+      const data = await request({ method: 'GET', url: `/results/${runId}/schools` })
+      const kw = (keyword || '').trim().toLowerCase()
+      const filtered = (data?.items || []).filter((item) =>
+        !kw || (item.school_name || '').toLowerCase().includes(kw) || (item.school_code || '').toLowerCase().includes(kw)
+      )
+      const start = (page - 1) * page_size
+      return { items: filtered.slice(start, start + page_size), total: filtered.length, page, page_size }
+    }
+    const data = await request({ method: 'GET', url: `/results/${runId}/schools`, params })
+    return normalizeSchoolResults(data)
+  },
+  getJuniorResults: async (runId, params = {}) => {
+    if (isMockEnabled()) {
+      const { keyword, page = 1, page_size = 20 } = params
+      const data = await request({ method: 'GET', url: `/results/${runId}/juniors` })
+      const kw = (keyword || '').trim().toLowerCase()
+      const filtered = (data?.items || []).filter((item) =>
+        !kw || (item.junior_name || '').toLowerCase().includes(kw) || (item.junior_code || '').toLowerCase().includes(kw)
+      )
+      const start = (page - 1) * page_size
+      return { items: filtered.slice(start, start + page_size), total: filtered.length, page, page_size }
+    }
     const data = await request({ method: 'GET', url: `/results/${runId}/juniors`, params })
-    return isMockEnabled() ? data : normalizeJuniorResults(data)
+    return normalizeJuniorResults(data)
+  },
+  getInversions: async (runId, params = {}) => {
+    if (isMockEnabled()) {
+      const { keyword, page = 1, page_size = 20 } = params
+      const stats = await request({ method: 'GET', url: `/stats/${runId}` })
+      const kw = (keyword || '').trim().toLowerCase()
+      const filtered = (stats?.inversions || [])
+        .filter((item) => !kw || (item.school_name || '').toLowerCase().includes(kw) || (item.junior_name || '').toLowerCase().includes(kw))
+        .slice()
+        .sort((a, b) => (b.diff ?? 0) - (a.diff ?? 0))
+      const start = (page - 1) * page_size
+      return normalizeInversionList({ items: filtered.slice(start, start + page_size), total: filtered.length, page, page_size })
+    }
+    const data = await request({ method: 'GET', url: `/results/${runId}/inversions`, params })
+    return normalizeInversionList(data)
   },
   getCandidateResults: async (runId, params = {}) => {
     if (!isMockEnabled() && params.plan_scope && params.ref_plan_id && params.plan_id) {
