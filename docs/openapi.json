@@ -3277,6 +3277,228 @@
         }
       }
     },
+    "/api/data/template/{entity}": {
+      "get": {
+        "tags": [
+          "data-io"
+        ],
+        "summary": "下载导入模板（CSV/XLSX）",
+        "operationId": "download_template_api_data_template__entity__get",
+        "parameters": [
+          {
+            "name": "entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entity"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "xlsx",
+              "title": "Format"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data/import": {
+      "post": {
+        "tags": [
+          "data-io"
+        ],
+        "summary": "导入基础数据（逐行校验）",
+        "operationId": "import_data_api_data_import_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_data_api_data_import_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data/generate": {
+      "post": {
+        "tags": [
+          "data-io"
+        ],
+        "summary": "生成固定 seed 的虚构数据",
+        "operationId": "generate_data_api_data_generate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerateResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data/inversion/{run_id}": {
+      "get": {
+        "tags": [
+          "data-io"
+        ],
+        "summary": "名额分配倒挂分析",
+        "operationId": "inversion_api_data_inversion__run_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InversionSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/export/{run_id}": {
+      "get": {
+        "tags": [
+          "export"
+        ],
+        "summary": "导出运行结果（xlsx/csv）",
+        "operationId": "export_run_api_export__run_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "xlsx",
+              "title": "Format"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/stats/{run_id}": {
       "get": {
         "tags": [
@@ -4202,6 +4424,48 @@
           "last_admitted"
         ],
         "title": "BatchStatOut"
+      },
+      "Body_import_data_api_data_import_post": {
+        "properties": {
+          "entity": {
+            "type": "string",
+            "title": "Entity"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year",
+            "default": 2026
+          },
+          "demo_dirty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demo Dirty"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity"
+        ],
+        "title": "Body_import_data_api_data_import_post"
       },
       "CandidateCreate": {
         "properties": {
@@ -5385,6 +5649,132 @@
         ],
         "title": "CompareVolunteerItem"
       },
+      "GenerateRequest": {
+        "properties": {
+          "scale": {
+            "type": "string",
+            "enum": [
+              "small",
+              "medium",
+              "large"
+            ],
+            "title": "Scale",
+            "default": "small"
+          },
+          "seed": {
+            "type": "integer",
+            "maximum": 999999.0,
+            "minimum": 1.0,
+            "title": "Seed",
+            "default": 2026
+          },
+          "year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Year",
+            "default": 2026
+          },
+          "persist": {
+            "type": "boolean",
+            "title": "Persist",
+            "description": "是否写入数据库；false 仅返回摘要",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "GenerateRequest"
+      },
+      "GenerateResult": {
+        "properties": {
+          "scale": {
+            "type": "string",
+            "enum": [
+              "small",
+              "medium",
+              "large"
+            ],
+            "title": "Scale"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "data_hash": {
+            "type": "string",
+            "title": "Data Hash"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/GenerateSummary"
+          },
+          "persisted": {
+            "type": "boolean",
+            "title": "Persisted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scale",
+          "seed",
+          "year",
+          "data_hash",
+          "summary",
+          "persisted"
+        ],
+        "title": "GenerateResult"
+      },
+      "GenerateSummary": {
+        "properties": {
+          "schools": {
+            "type": "integer",
+            "title": "Schools"
+          },
+          "high_schools": {
+            "type": "integer",
+            "title": "High Schools"
+          },
+          "junior_schools": {
+            "type": "integer",
+            "title": "Junior Schools"
+          },
+          "candidates": {
+            "type": "integer",
+            "title": "Candidates"
+          },
+          "plans": {
+            "type": "integer",
+            "title": "Plans"
+          },
+          "quota_allocations": {
+            "type": "integer",
+            "title": "Quota Allocations"
+          },
+          "qualifications": {
+            "type": "integer",
+            "title": "Qualifications"
+          },
+          "volunteers": {
+            "type": "integer",
+            "title": "Volunteers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "schools",
+          "high_schools",
+          "junior_schools",
+          "candidates",
+          "plans",
+          "quota_allocations",
+          "qualifications",
+          "volunteers"
+        ],
+        "title": "GenerateSummary"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -5657,6 +6047,80 @@
           "plans"
         ],
         "title": "HighSchoolRunSummaryOut"
+      },
+      "InversionItem": {
+        "properties": {
+          "school_id": {
+            "type": "integer",
+            "title": "School Id"
+          },
+          "school_code": {
+            "type": "string",
+            "title": "School Code"
+          },
+          "school_name": {
+            "type": "string",
+            "title": "School Name"
+          },
+          "batch": {
+            "type": "integer",
+            "title": "Batch"
+          },
+          "quota_min_score": {
+            "type": "integer",
+            "title": "Quota Min Score"
+          },
+          "unified_min_score": {
+            "type": "integer",
+            "title": "Unified Min Score"
+          },
+          "gap": {
+            "type": "integer",
+            "title": "Gap"
+          }
+        },
+        "type": "object",
+        "required": [
+          "school_id",
+          "school_code",
+          "school_name",
+          "batch",
+          "quota_min_score",
+          "unified_min_score",
+          "gap"
+        ],
+        "title": "InversionItem"
+      },
+      "InversionSummary": {
+        "properties": {
+          "run_id": {
+            "type": "integer",
+            "title": "Run Id"
+          },
+          "total_pairs": {
+            "type": "integer",
+            "title": "Total Pairs"
+          },
+          "inverted_count": {
+            "type": "integer",
+            "title": "Inverted Count"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InversionItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "total_pairs",
+          "inverted_count",
+          "items"
+        ],
+        "title": "InversionSummary"
       },
       "JuniorSchoolQuotaStatOut": {
         "properties": {
