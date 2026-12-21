@@ -35,6 +35,26 @@
         "operationId": "list_schools_api_schools_get",
         "parameters": [
           {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "HIGH",
+                    "JUNIOR"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
             "name": "school_type",
             "in": "query",
             "required": false,
@@ -4152,8 +4172,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score"
@@ -4164,11 +4183,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "Last Admitted"
+            ]
           }
         },
         "type": "object",
@@ -4437,6 +4454,28 @@
       },
       "CandidateRunDetailOut": {
         "properties": {
+          "plan_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Scope"
+          },
+          "ref_plan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Plan Id"
+          },
           "candidate_id": {
             "type": "integer",
             "title": "Candidate Id"
@@ -4663,6 +4702,28 @@
       },
       "CandidateRunSummaryOut": {
         "properties": {
+          "plan_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Scope"
+          },
+          "ref_plan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Plan Id"
+          },
           "candidate_id": {
             "type": "integer",
             "title": "Candidate Id"
@@ -5425,8 +5486,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score"
@@ -5437,11 +5497,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "Last Admitted"
+            ]
           },
           "plans": {
             "items": {
@@ -5557,8 +5615,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score"
@@ -5569,11 +5626,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "Last Admitted"
+            ]
           },
           "plans": {
             "items": {
@@ -5643,8 +5698,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score"
@@ -5655,11 +5709,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "Last Admitted"
+            ]
           }
         },
         "type": "object",
@@ -6391,8 +6443,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Before Min Score"
@@ -6403,8 +6454,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "After Min Score"
@@ -6415,11 +6465,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "Before Last Admitted"
+            ]
           },
           "after_last_admitted": {
             "anyOf": [
@@ -6427,11 +6475,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "After Last Admitted"
+            ]
           }
         },
         "type": "object",
@@ -6502,8 +6548,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score"
@@ -6514,8 +6559,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score Tie Rank"
@@ -6526,11 +6570,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "Last Admitted"
+            ]
           }
         },
         "type": "object",
@@ -6728,8 +6770,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score"
@@ -6740,8 +6781,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score Tie Rank"
@@ -6752,11 +6792,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "Last Admitted"
+            ]
           },
           "last_admitted_score": {
             "anyOf": [
@@ -6764,8 +6802,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Last Admitted Score"
@@ -6776,8 +6813,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Last Admitted Vol Order"
@@ -6788,8 +6824,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Last Admitted Tie Rank"
@@ -6800,8 +6835,7 @@
                 "type": "string"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Last Admitted Exam No"
@@ -6951,8 +6985,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score"
@@ -6963,8 +6996,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Min Score Tie Rank"
@@ -6975,11 +7007,9 @@
                 "$ref": "#/components/schemas/LastAdmittedOut"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
-            ],
-            "title": "Last Admitted"
+            ]
           },
           "last_admitted_score": {
             "anyOf": [
@@ -6987,8 +7017,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Last Admitted Score"
@@ -6999,8 +7028,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Last Admitted Vol Order"
@@ -7011,8 +7039,7 @@
                 "type": "integer"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Last Admitted Tie Rank"
@@ -7023,8 +7050,7 @@
                 "type": "string"
               },
               {
-                "type": "string",
-                "const": "无"
+                "type": "null"
               }
             ],
             "title": "Last Admitted Exam No"
@@ -7915,6 +7941,19 @@
       },
       "RunStatsOut": {
         "properties": {
+          "rule_params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Rule Params"
+          },
+          "inversions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Inversions"
+          },
           "run_id": {
             "type": "integer",
             "title": "Run Id"
@@ -7976,6 +8015,8 @@
         },
         "type": "object",
         "required": [
+          "rule_params",
+          "inversions",
           "run_id",
           "year",
           "mode",

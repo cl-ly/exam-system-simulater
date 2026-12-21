@@ -1,12 +1,12 @@
-from typing import Generic, Literal, TypeVar
+from typing import Generic, TypeVar
 
 from pydantic import BaseModel
 
 T = TypeVar("T")
 
-NO_ADMISSION_LABEL: Literal["无"] = "无"
-IntOrNoAdmission = int | Literal["无"]
-StrOrNoAdmission = str | Literal["无"]
+NO_ADMISSION_LABEL = None
+IntOrNoAdmission = int | None
+StrOrNoAdmission = str | None
 
 
 class PaginatedResponse(BaseModel, Generic[T]):

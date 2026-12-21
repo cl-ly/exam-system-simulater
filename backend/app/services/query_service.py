@@ -1,7 +1,8 @@
 from collections import defaultdict
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, func, or_
+from app.models import CandidateResult
 from sqlalchemy.orm import Session
 
 from app.services.engine_port import SnapshotDataset
@@ -42,7 +43,7 @@ def compute_admission_metrics(
     cand_map: dict[int, dict[str, Any]],
     *,
     by_plan_order: bool = True,
-) -> tuple[int | str, int | str, LastAdmittedOrNone]:
+) -> tuple[int | None, int | None, LastAdmittedOrNone]:
     if not admissions:
         return NO_ADMISSION_LABEL, NO_ADMISSION_LABEL, NO_ADMISSION_LABEL
 
@@ -211,10 +212,10 @@ def _build_plan_stats_from_data(
                 )
 
         if isinstance(last_adm, LastAdmittedOut):
-            last_score: int | str = last_adm.total_score
-            last_vol: int | str = last_adm.vol_order
-            last_tie: int | str = last_adm.tie_rank
-            last_exam: str = last_adm.exam_no
+            last_score: int | None = last_adm.total_score
+            last_vol: int | None = last_adm.vol_order
+            last_tie: int | None = last_adm.tie_rank
+            last_exam: str | None = last_adm.exam_no
         else:
             last_score = NO_ADMISSION_LABEL
             last_vol = NO_ADMISSION_LABEL
@@ -269,6 +270,25 @@ def query_run_candidates(
     page: int = 1,
     page_size: int = 20,
 ) -> PaginatedResponse[CandidateRunSummaryOut]:
+    get_run_or_404(db, run_id)
+    row = CandidateResult
+    stmt = select(row).where(row.run_id == run_id)
+    if db.scalar(select(row.candidate_id).where(row.run_id == run_id).limit(1)) is not None:
+        for column, value in [(row.junior_id, junior_id), (row.admitted, admitted),
+                              (row.batch, batch), (row.school_id, school_id)]:
+            if value is not None:
+                stmt = stmt.where(column == value)
+        if keyword and keyword.strip():
+            key = keyword.strip().lower()
+            stmt = stmt.where(or_(func.lower(row.name).contains(key, autoescape=True),
+                                  func.lower(row.exam_no).contains(key, autoescape=True)))
+        total = db.scalar(select(func.count()).select_from(stmt.subquery()))
+        stmt = stmt.order_by(row.score.desc(), row.tie_rank, row.candidate_id)
+        rows = db.scalars(stmt.offset((page - 1) * page_size).limit(page_size))
+        return PaginatedResponse[CandidateRunSummaryOut](items=[r.summary for r in rows],
+                                                        total=total, page=page, page_size=page_size)
+
+    # Historical runs created before migration 0003 have no immutable result index.
     _, dataset, school_map, _, _ = _load_run_context(db, run_id)
     adm_rows = db.scalars(select(Admission).where(Admission.run_id == run_id)).all()
     adm_by_cand = {a.candidate_id: a for a in adm_rows}
@@ -304,6 +324,8 @@ def query_run_candidates(
         last_lg = last_log_by_cand.get(cid)
         filtered.append(
             CandidateRunSummaryOut(
+                plan_scope=("QUOTA_ALLOC" if adm.quota_allocation_id else "PLAN") if adm else None,
+                ref_plan_id=(adm.quota_allocation_id or adm.plan_id) if adm else None,
                 candidate_id=cid,
                 exam_no=c["exam_no"],
                 name=c["name"],
@@ -388,6 +410,8 @@ def query_run_candidate_detail(db: Session, run_id: int, candidate_id: int) -> C
     last_lg = logs[-1] if logs else None
 
     return CandidateRunDetailOut(
+        plan_scope=("QUOTA_ALLOC" if adm.quota_allocation_id else "PLAN") if adm else None,
+        ref_plan_id=(adm.quota_allocation_id or adm.plan_id) if adm else None,
         candidate_id=cand["id"],
         exam_no=cand["exam_no"],
         name=cand["name"],
@@ -844,7 +868,19 @@ def get_run_stats(db: Session, run_id: int) -> RunStatsOut:
 
     score_distribution = _build_score_distribution(dataset, admitted_ids, run.rule_params or {})
 
+    unified = {p.school_id: p.min_score for p in by_plan if p.batch == 3 and isinstance(p.min_score, int)}
+    inversions = []
+    for plan in by_plan:
+        floor = unified.get(plan.school_id)
+        if plan.batch != 2 or floor is None:
+            continue
+        for alloc in plan.junior_allocations:
+            if isinstance(alloc.min_score, int) and alloc.min_score > floor:
+                inversions.append(dict(school_name=plan.school_name, junior_name=alloc.junior_name,
+                                       quota_min_score=alloc.min_score, unified_min_score=floor,
+                                       diff=alloc.min_score - floor))
     return RunStatsOut(
+        rule_params=run.rule_params, inversions=inversions,
         run_id=run.id,
         year=run.year,
         mode=run.mode,

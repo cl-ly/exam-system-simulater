@@ -266,6 +266,8 @@ def validate_dataset(
         qid = q.get("id", idx)
         cand_id = q.get("candidate_id")
         school_id = q.get("school_id")
+        if 1 not in plans_by_school_batches.get(school_id, set()):
+            add_error("qualification", qid, "school_id", "INVALID_QUALIFICATION", "缺少对应学校的第一批自招计划")
         qualified = q.get("qualified")
         rank = q.get("assess_rank")
 

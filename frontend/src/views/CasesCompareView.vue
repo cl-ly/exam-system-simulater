@@ -17,7 +17,7 @@
             :key="run.id"
             :label="runLabel(run)"
             :value="run.id"
-            :disabled="run.status !== 'SUCCESS'"
+            :disabled="run.status !== 'SUCCESS' || run.mode !== 'FULL'"
           />
         </el-select>
         <router-link v-if="candidate" :to="{ path: '/results', query: { run: selectedRunId, candidate: candidate.id } }">
@@ -484,7 +484,7 @@ async function initPage() {
       return
     }
     const run = appStore.runs.find(r => r.id === runId)
-    if (run?.status !== 'SUCCESS') throw new Error('原始模拟不可用，请重新选择。')
+    if (run?.status !== 'SUCCESS' || run.mode !== 'FULL') throw new Error('请选择成功的完整四批模拟作为对照基准。')
     selectedRunId.value = runId
     appStore.setActiveRun(runId)
     const [schools, plans] = await Promise.all([

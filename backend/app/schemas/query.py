@@ -17,7 +17,7 @@ class LastAdmittedOut(BaseModel):
     plan_admit_order: int
 
 
-LastAdmittedOrNone = LastAdmittedOut | Literal["无"]
+LastAdmittedOrNone = LastAdmittedOut | None
 
 
 class CandidateTraceItemOut(BaseModel):
@@ -44,6 +44,8 @@ class CandidateVolunteerItemOut(BaseModel):
 
 
 class CandidateRunSummaryOut(BaseModel):
+    plan_scope: str | None = None
+    ref_plan_id: int | None = None
     candidate_id: int
     exam_no: str
     name: str
@@ -242,6 +244,8 @@ class RunOverviewStatsOut(BaseModel):
 
 
 class RunStatsOut(BaseModel):
+    rule_params: dict
+    inversions: list[dict]
     run_id: int
     year: int
     mode: str

@@ -10,7 +10,7 @@ from app.services.exceptions import DomainValidationError
 def simulate(payload: EngineInput) -> EngineOutput:
     data = payload.dataset.model_dump()
     params = payload.rule_params
-    rules = dict(line_min=params.L, line_g1=params.G1 if params.G1 is not None else 712,
+    rules = dict(line_min=params.L, line_g1=params.G1,
                  line_delta=params.delta, control_line_op=params.control_line_op,
                  g1_mode='AUTO_TOP10' if params.g1_mode == 'AUTO_TOP_10' else 'MANUAL')
     plans = {(p['school_id'], p['batch']): p['id'] for p in data['plans']}
@@ -27,12 +27,17 @@ def simulate(payload: EngineInput) -> EngineOutput:
     for v in data['volunteers']:
         v['seq'] = v['vol_order']
 
-    # Replay the immutable parent snapshot. The SQL ledger omits engine-only state.
+    if params.G1 is None:
+        rules.pop('line_g1')
     target = payload.target_batch if payload.mode == 'BATCH' else 4
-    result = None
+    prior = payload.prior_state
+    previous = prior.checkpoint if prior else None
     try:
-        for batch in range(1, target + 1):
-            result = run_batches(data, rules, batch, result)
+        if prior and previous is None:
+            # Pre-checkpoint runs only: reconstruct the missing parent once.
+            for batch in prior.completed_batches:
+                previous = run_batches(data, rules, batch, previous)
+        result = run_batches(data, rules, target, previous)
     except ValidationError as exc:
         issues = [ValidationIssue(**issue, record_id=issue.get('id')) for issue in exc.issues]
         raise DomainValidationError(str(exc), issues) from exc
@@ -46,7 +51,7 @@ def simulate(payload: EngineInput) -> EngineOutput:
     states = [dict(**ids(p), school_id=p['school_id'], junior_id=p['junior_id'], batch=p['batch'],
                    initial_quota=p['initial'], transferred_in=p['transferred_in'],
                    transferred_out=p['transferred_out'], admitted_count=p['admitted'],
-                   remaining_quota=p['remain'], rolled_over=p['transferred_out'] > 0)
+                   remaining_quota=p['remain'], rolled_over=p['batch'] in (1, 2) and p['batch'] <= target and p['remain'] == 0)
               for p in result['plan_states']]
     logs = [dict(seq=l['step_seq'], candidate_id=l['candidate_id'], batch=l['batch'],
                  band_index=l['band_idx'], vol_order=l['vol_seq'], target_school_id=l['school_id'],
@@ -73,5 +78,5 @@ def simulate(payload: EngineInput) -> EngineOutput:
                  for t in result['transfers']]
     resolved = dict(params.model_dump(), G1=result['rule_params']['line_g1'],
                     band_lines=[b['min'] for b in result['bands']])
-    return EngineOutput(invariants=result['invariants'], resolved_rule_params=resolved, executed_batches=list(range(1, target + 1)),
+    return EngineOutput(checkpoint=result if target < 4 else None, invariants=result['invariants'], resolved_rule_params=resolved, executed_batches=list(range(1, target + 1)),
                         plan_states=states, admissions=admissions, admission_logs=logs, transfer_logs=transfers)

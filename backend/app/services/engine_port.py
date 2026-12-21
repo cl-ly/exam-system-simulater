@@ -22,6 +22,7 @@ class SnapshotDataset(BaseModel):
 
 
 class EnginePriorState(BaseModel):
+    checkpoint: dict[str, Any] | None = None
     completed_batches: list[int] = Field(default_factory=list)
     resolved_rule_params: dict[str, Any] = Field(default_factory=dict)
     plan_states: list[dict[str, Any]] = Field(default_factory=list)
@@ -39,6 +40,7 @@ class EngineInput(BaseModel):
 
 
 class EngineOutput(BaseModel):
+    checkpoint: dict[str, Any] | None = None
     resolved_rule_params: dict[str, Any]
     executed_batches: list[int]
     plan_states: list[dict[str, Any]]

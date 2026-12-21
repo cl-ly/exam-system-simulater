@@ -11,6 +11,7 @@ router = APIRouter(prefix="/schools", tags=["schools"])
 
 @router.get("", response_model=PaginatedResponse[SchoolOut], summary="分页查询学校（高中/初中）")
 def list_schools(
+    type_filter: SchoolType | None = Query(default=None, alias="type"),
     school_type: SchoolType | None = Query(default=None),
     unified_batch: int | None = Query(default=None, ge=3, le=4),
     keyword: str | None = Query(default=None),
@@ -20,7 +21,7 @@ def list_schools(
 ) -> PaginatedResponse[SchoolOut]:
     return crud_service.list_schools(
         db,
-        school_type=school_type,
+        school_type=school_type or type_filter,
         unified_batch=unified_batch,
         keyword=keyword,
         page=page,
