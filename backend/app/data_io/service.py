@@ -3,13 +3,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.data_io.generator import GeneratedData, generate
+from app.data_io.generator import GeneratedData
 from app.data_io.importer import ROW, ParsedImport
-from app.data_io.validators import validate_rows
 from app.models import (
     Admission,
     Candidate,
@@ -18,10 +17,10 @@ from app.models import (
     QuotaAllocation,
     Run,
     School,
-    TransferLog,
     Volunteer,
 )
-from app.services.exceptions import DomainValidationError
+from app.schemas.common import ValidationIssue
+from app.services.exceptions import ConflictError, DomainValidationError, NotFoundError
 
 MODEL_FOR_ENTITY = {
     "schools": School,
@@ -31,13 +30,19 @@ MODEL_FOR_ENTITY = {
     "qualifications": Qualification,
     "volunteers": Volunteer,
 }
+_BULK_CHUNK = 10_000
 
 
 def load_dataset(db: Session, year: int) -> dict[str, list[dict[str, Any]]]:
     schools = db.scalars(select(School)).all()
     candidates = db.scalars(select(Candidate).where(Candidate.year == year)).all()
     plans = db.scalars(select(Plan).where(Plan.year == year)).all()
-    allocations = db.scalars(select(QuotaAllocation)).all()
+    plan_ids = [p.id for p in plans]
+    allocations = (
+        db.scalars(select(QuotaAllocation).where(QuotaAllocation.plan_id.in_(plan_ids))).all()
+        if plan_ids
+        else []
+    )
     quals = db.scalars(select(Qualification).where(Qualification.year == year)).all()
     vols = db.scalars(select(Volunteer).where(Volunteer.year == year)).all()
     return {
@@ -55,12 +60,8 @@ def _dict(obj: Any) -> dict[str, Any]:
 
 
 def import_rows(db: Session, parsed: ParsedImport, year: int) -> int:
-    """把已校验的行写入数据库； schools 为全局表，其余按 year 过滤。"""
     if parsed.issues:
-        raise DomainValidationError(
-            "导入校验失败",
-            issues=[],  # 由 API 层用 ImportIssue 直接返回，见 data.py
-        )
+        raise DomainValidationError("导入校验失败")
     rows = parsed.rows
     if not rows:
         return 0
@@ -71,44 +72,88 @@ def import_rows(db: Session, parsed: ParsedImport, year: int) -> int:
         payload = {k: v for k, v in record.items() if k != ROW}
         if parsed.entity in year_entities:
             payload.setdefault("year", year)
-        obj = model(**payload)
-        db.add(obj)
+        db.add(model(**payload))
     try:
         db.commit()
     except IntegrityError as exc:
         db.rollback()
-        raise DomainValidationError("导入写入失败：数据约束冲突") from exc
+        raise DomainValidationError(
+            "导入写入失败：数据约束冲突",
+            issues=[
+                ValidationIssue(
+                    entity=parsed.entity,
+                    field="file",
+                    code="INTEGRITY_CONFLICT",
+                    message="写入数据库时发生唯一约束或外键冲突，已整批回滚",
+                )
+            ],
+        ) from exc
     return len(rows)
 
 
-def persist_generated(db: Session, data: GeneratedData) -> None:
-    """用生成数据替换基础表（不含 run 相关历史表）。"""
-    for model in (Volunteer, Qualification, QuotaAllocation, Plan, Candidate, School):
-        db.query(model).delete()
-    db.flush()
+def _bulk_insert(db: Session, model: Any, rows: list[dict[str, Any]]) -> None:
+    if not rows:
+        return
+    if len(rows) <= 2_000:
+        db.add_all([model(**r) for r in rows])
+        return
+    for i in range(0, len(rows), _BULK_CHUNK):
+        db.bulk_insert_mappings(model, rows[i : i + _BULK_CHUNK])
 
-    db.add_all([School(**s) for s in data.schools])
-    db.flush()
-    db.add_all([Candidate(**c) for c in data.candidates])
-    db.add_all([Plan(**p) for p in data.plans])
-    db.flush()
-    db.add_all([QuotaAllocation(**q) for q in data.quota_allocations])
-    db.add_all([Qualification(**q) for q in data.qualifications])
-    db.add_all([Volunteer(**v) for v in data.volunteers])
-    db.commit()
+
+def _reset_pg_sequences(db: Session) -> None:
+    bind = db.get_bind()
+    if bind is None or bind.dialect.name != "postgresql":
+        return
+    for table in ("school", "candidate", "plan", "quota_allocation", "qualification", "volunteer"):
+        db.execute(
+            text(
+                f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), "
+                f"COALESCE((SELECT MAX(id) FROM {table}), 1), true)"
+            )
+        )
+
+
+def persist_generated(db: Session, data: GeneratedData) -> None:
+    """替换基础表；若已有模拟运行引用基础数据则拒绝覆盖。"""
+    run_count = db.scalar(select(func.count()).select_from(Run)) or 0
+    if run_count > 0:
+        raise ConflictError("已有模拟运行记录引用当前基础数据，无法覆盖；请先清理运行记录或改用 persist=false")
+    try:
+        for model in (Volunteer, Qualification, QuotaAllocation, Plan, Candidate, School):
+            db.query(model).delete()
+        db.flush()
+
+        _bulk_insert(db, School, data.schools)
+        db.flush()
+        _bulk_insert(db, Candidate, data.candidates)
+        _bulk_insert(db, Plan, data.plans)
+        db.flush()
+        _bulk_insert(db, QuotaAllocation, data.quota_allocations)
+        _bulk_insert(db, Qualification, data.qualifications)
+        _bulk_insert(db, Volunteer, data.volunteers)
+        db.flush()
+        _reset_pg_sequences(db)
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise ConflictError("存在关联记录，无法覆盖当前基础数据") from exc
 
 
 def collect_export(db: Session, run_id: int) -> dict[str, list[list[Any]]]:
-    """组装四类导出数据：录取名单、计划完成表、结转流水、统计汇总。"""
     run = db.get(Run, run_id)
     if run is None:
-        raise ValueError("RUN_NOT_FOUND:运行不存在")
+        raise NotFoundError("运行记录不存在")
 
     schools = {s.id: s for s in db.scalars(select(School)).all()}
-    candidates = {c.id: c for c in db.scalars(select(Candidate)).all()}
-    plans = {p.id: p for p in db.scalars(select(Plan)).all()}
+    candidates = {
+        c.id: c for c in db.scalars(select(Candidate).where(Candidate.year == run.year)).all()
+    }
+    plans = {p.id: p for p in db.scalars(select(Plan).where(Plan.year == run.year)).all()}
 
-    admissions = db.scalars(select(Admission).where(Admission.run_id == run_id).order_by(Admission.id)).all()
+    admissions = db.scalars(
+        select(Admission).where(Admission.run_id == run_id).order_by(Admission.id)
+    ).all()
     headers = {
         "录取名单": ["考号", "姓名", "中考总分", "批次", "录取高中", "志愿号", "同分序号", "梯度"],
         "计划完成表": ["计划ID", "高中", "批次", "类别", "初始名额", "转入", "转出", "录取数", "剩余"],
@@ -120,8 +165,13 @@ def collect_export(db: Session, run_id: int) -> dict[str, list[list[Any]]]:
         cand = candidates.get(a.candidate_id)
         school = schools.get(a.school_id)
         admission_rows.append([
-            cand.exam_no if cand else "", cand.name if cand else "", a.candidate_score,
-            a.batch, school.name if school else "", a.vol_order, a.candidate_tie_rank,
+            cand.exam_no if cand else "",
+            cand.name if cand else "",
+            a.candidate_score,
+            a.batch,
+            school.name if school else "",
+            a.vol_order,
+            a.candidate_tie_rank,
             a.band_index if a.band_index is not None else "",
         ])
 

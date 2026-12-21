@@ -1,7 +1,7 @@
-"""data_io 接口的请求与响应模型。"""
+"""data_io 接口请求与响应模型。"""
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -46,7 +46,6 @@ class ExportFormat(BaseModel):
     format: Literal["xlsx", "csv"] = "xlsx"
 
 
-# 导入错误行：与前端 {row, field, code, message} 契约一致
 class ImportIssue(BaseModel):
     row: int
     field: str

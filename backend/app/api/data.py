@@ -1,44 +1,48 @@
 """数据与仿真接口：模板、导入、生成与结果导出。"""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
-from fastapi.responses import Response
+from typing import Any
+
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
-from app.core.config import Settings, get_settings
 from app.data_io import service
 from app.data_io.exporter import build_export
-from app.data_io.fields import normalize_entity
 from app.data_io.generator import generate
 from app.data_io.importer import parse_import
-from app.data_io.schemas import (
-    GenerateRequest,
-    GenerateResult,
-    ImportResult,
-    ImportIssue,
-)
+from app.data_io.schemas import GenerateRequest, GenerateResult, ImportIssue, ImportResult
 from app.data_io.templates import build_template
 from app.data_io.validators import validate_rows
 
 router = APIRouter(prefix="/data", tags=["data-io"])
 
+_DIRTY_CANDIDATES_CSV = (
+    "\ufeffexam_no,name,junior_code,total_score,tie_seq\r\n"
+    "20269901,样例甲,J999,850,1\r\n"
+    "20269902,样例乙,J1,690,1\r\n"
+    "20269902,样例丙,J1,690,1\r\n"
+).encode("utf-8")
 
-def _settings(request: Request) -> Settings:
-    return getattr(request.app.state, "settings", None) or get_settings()
 
-
-def _error_response(issues: list[ImportIssue]) -> Response:
-    from fastapi.responses import JSONResponse
-
+def _error_response(issues: list[ImportIssue], status_code: int = 422) -> JSONResponse:
     return JSONResponse(
-        status_code=422,
+        status_code=status_code,
         content={
             "code": "VALIDATION_ERROR",
             "message": "导入校验失败",
             "errors": [i.model_dump() for i in issues],
         },
     )
+
+
+def _split_value_error(exc: ValueError, fallback_code: str, field: str) -> ImportIssue:
+    raw = str(exc)
+    if ":" in raw:
+        code, message = raw.split(":", 1)
+        return ImportIssue(row=1, field=field, code=code.strip(), message=message.strip())
+    return ImportIssue(row=1, field=field, code=fallback_code, message=raw)
 
 
 @router.get("/template/{entity}", summary="下载导入模板（CSV/XLSX）")
@@ -49,9 +53,7 @@ def download_template(
     try:
         data, filename, mime = build_template(entity, format)
     except ValueError as exc:
-        from fastapi.responses import JSONResponse
-
-        return JSONResponse(status_code=400, content={"code": "INVALID_ENTITY", "message": str(exc)})
+        return JSONResponse(status_code=400, content={"code": "INVALID_REQUEST", "message": str(exc)})
     return Response(
         content=data,
         media_type=mime,
@@ -59,33 +61,37 @@ def download_template(
     )
 
 
-@router.post("/import", summary="导入基础数据（逐行校验）")
+@router.post("/import", response_model=None, summary="导入基础数据（逐行校验）")
 async def import_data(
     entity: str = Form(...),
     file: UploadFile | None = File(default=None),
     year: int = Form(default=2026),
     demo_dirty: str | None = Form(default=None),
     db: Session = Depends(get_db),
-) -> Response:
+) -> Any:
+    dataset = service.load_dataset(db, year)
     if demo_dirty == "true":
-        # 内置全异常脏数据样例，供异常拦截演示与成员 3 对照测试。
-        return _error_response([
-            ImportIssue(row=2, field="total_score", code="INVALID_SCORE", message="非法总分 850（超过满分 810）"),
-            ImportIssue(row=3, field="junior_code", code="INVALID_JUNIOR_SCHOOL", message="所属初中 J2 无效"),
-            ImportIssue(row=4, field="tie_seq", code="DUPLICATE_TIE_RANK", message="总分 690 的同分序号 1 重复"),
-        ])
+        parsed = parse_import("candidates", "demo_dirty.csv", _DIRTY_CANDIDATES_CSV, dataset)
+        parsed.issues.extend(validate_rows(parsed.entity, parsed.rows, dataset))
+        return _error_response(parsed.issues)
+
     if file is None:
         return _error_response([ImportIssue(row=0, field="file", code="MISSING_FILE", message="请选择非空文件")])
     content = await file.read()
-    dataset = service.load_dataset(db, year)
-    parsed = parse_import(entity, file.filename or "", content, dataset)
+    try:
+        parsed = parse_import(entity, file.filename or "", content, dataset)
+    except ValueError as exc:
+        return _error_response([_split_value_error(exc, "INVALID_INPUT", "file")])
+
     parsed.issues.extend(validate_rows(parsed.entity, parsed.rows, dataset))
     if parsed.issues:
         return _error_response(parsed.issues)
     count = service.import_rows(db, parsed, year)
     return ImportResult(
-        entity=parsed.entity, imported=count,
-        message=f"已导入 {count} 条记录", total=count + len(dataset.get(parsed.entity, [])),
+        entity=parsed.entity,
+        imported=count,
+        message=f"已导入 {count} 条记录",
+        total=count + len(dataset.get(parsed.entity, [])),
     )
 
 
@@ -98,12 +104,15 @@ def generate_data(
     if payload.persist:
         service.persist_generated(db, data)
     return GenerateResult(
-        scale=payload.scale, seed=payload.seed, year=payload.year,
-        data_hash=data.data_hash(), summary=data.summary(), persisted=payload.persist,
+        scale=payload.scale,
+        seed=payload.seed,
+        year=payload.year,
+        data_hash=data.data_hash(),
+        summary=data.summary(),
+        persisted=payload.persist,
     )
 
 
-# 导出挂在 /export 前缀下（与前端 /api/export/{run_id} 一致），单独注册。
 export_router = APIRouter(tags=["export"])
 
 
@@ -114,7 +123,10 @@ def export_run(
     db: Session = Depends(get_db),
 ) -> Response:
     sections = service.collect_export(db, run_id)
-    data, mime, ext = build_export(sections, format)
+    try:
+        data, mime, ext = build_export(sections, format)
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"code": "INVALID_FORMAT", "message": str(exc)})
     return Response(
         content=data,
         media_type=mime,

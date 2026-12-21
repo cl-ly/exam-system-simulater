@@ -12,7 +12,9 @@ from app.models import Admission, Plan, Run, RunPlanState, School, TransferLog
 def build_plan_completion(
     db: Session, run_id: int, plans: dict[int, Plan], schools: dict[int, School]
 ) -> list[list[Any]]:
-    states = db.scalars(select(RunPlanState).where(RunPlanState.run_id == run_id).order_by(RunPlanState.id)).all()
+    states = db.scalars(
+        select(RunPlanState).where(RunPlanState.run_id == run_id).order_by(RunPlanState.id)
+    ).all()
     out: list[list[Any]] = []
     for st in states:
         school = schools.get(st.school_id)
@@ -26,7 +28,9 @@ def build_plan_completion(
 
 
 def build_transfer_rows(db: Session, run_id: int, schools: dict[int, School]) -> list[list[Any]]:
-    logs = db.scalars(select(TransferLog).where(TransferLog.run_id == run_id).order_by(TransferLog.id)).all()
+    logs = db.scalars(
+        select(TransferLog).where(TransferLog.run_id == run_id).order_by(TransferLog.id)
+    ).all()
     out: list[list[Any]] = []
     for t in logs:
         school = schools.get(t.school_id)
@@ -42,7 +46,9 @@ def build_summary_rows(db: Session, run_id: int) -> list[list[Any]]:
     run = db.get(Run, run_id)
     if run is None:
         return []
-    admitted = db.scalar(select(func.count()).select_from(Admission).where(Admission.run_id == run_id)) or 0
+    admitted = db.scalar(
+        select(func.count()).select_from(Admission).where(Admission.run_id == run_id)
+    ) or 0
     return [
         ["运行ID", run_id],
         ["年度", run.year],

@@ -1,12 +1,14 @@
-# -*- coding: utf-8 -*-
-"""data_io 功能测试：模板、导入逐行校验、生成、导出与倒挂分析。"""
+"""data_io 功能测试：模板、导入逐行校验、回滚、生成与导出。"""
 from __future__ import annotations
 
 import io
+import json
+from pathlib import Path
 
 from fastapi.testclient import TestClient
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 
+from app.data_io.fields import TEMPLATE_COLUMNS
 from app.data_io.generator import generate
 
 
@@ -14,24 +16,18 @@ def _csv_bytes(header: str, lines: list[str]) -> bytes:
     return ("\ufeff" + header + "\r\n" + "\r\n".join(lines) + "\r\n").encode("utf-8")
 
 
-def test_template_csv_and_xlsx(client: TestClient) -> None:
-    res = client.get("/api/data/template/candidates", params={"format": "csv"})
-    assert res.status_code == 200
-    assert res.text.lstrip("\ufeff").strip() == "exam_no,name,junior_code,total_score,tie_seq"
-
-    res = client.get("/api/data/template/quota-allocations", params={"format": "xlsx"})
-    assert res.status_code == 200
-    wb = load_workbook(io.BytesIO(res.content))
-    assert [c.value for c in wb.active[1]] == ["school_code", "junior_code", "initial_quota"]
-
-    bad = client.get("/api/data/template/not-a-table")
-    assert bad.status_code == 400
+def _xlsx_bytes(headers: list[str], rows: list[list[object]]) -> bytes:
+    wb = Workbook()
+    ws = wb.active
+    ws.append(headers)
+    for row in rows:
+        ws.append(row)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
 
 
 def test_all_six_templates_csv_and_xlsx(client: TestClient) -> None:
-    """Issue #17：6 类实体模板必须逐一可用（csv 与 xlsx）。"""
-    from app.data_io.fields import TEMPLATE_COLUMNS
-
     for entity, columns in TEMPLATE_COLUMNS.items():
         csv_res = client.get(f"/api/data/template/{entity}", params={"format": "csv"})
         assert csv_res.status_code == 200, entity
@@ -42,69 +38,109 @@ def test_all_six_templates_csv_and_xlsx(client: TestClient) -> None:
         wb = load_workbook(io.BytesIO(xlsx_res.content))
         assert [c.value for c in wb.active[1]] == list(columns), entity
 
-
-def test_import_invalid_enum(client: TestClient) -> None:
-    """Issue #17：非法枚举（学校类型、统招批次）须报 INVALID_* 错误。"""
-    payload = _csv_bytes(
-        "code,name,type,unified_batch,self_recruit_flag",
-        ["X1,非法类型初中,BAD,,false", "X2,非法批次高中,HIGH,9,false"],
-    )
-    res = client.post(
-        "/api/data/import",
-        data={"entity": "schools", "year": "2026"},
-        files={"file": ("schools.csv", payload, "text/csv")},
-    )
-    assert res.status_code == 422
-    codes = {e["code"] for e in res.json()["errors"]}
-    assert "INVALID_SCHOOL_TYPE" in codes
-    assert "INVALID_SCHOOL" in codes
+    assert client.get("/api/data/template/quota-allocations", params={"format": "csv"}).status_code == 200
+    assert client.get("/api/data/template/not-a-table").status_code == 400
+    assert client.get("/api/data/template/candidates", params={"format": "pdf"}).status_code == 400
 
 
-def test_generate_small_is_deterministic() -> None:
-    a = generate("small", 2026, 2026)
-    b = generate("small", 2026, 2026)
-    assert a.data_hash() == b.data_hash()
-    assert a.summary()["candidates"] == 16
-    assert a.summary()["schools"] == 6
+def test_generate_small_matches_golden_dataset() -> None:
+    golden_path = Path(__file__).resolve().parent / "golden" / "small_dataset.json"
+    golden = json.loads(golden_path.read_text(encoding="utf-8"))
+    gen = generate("small", 2026, 2026)
+    cat_map = {"SELF": "SELF_ENROLL", "QUOTA_POOL": "QUOTA", "UNIFIED": "UNIFIED"}
+
+    assert gen.data_hash() == generate("small", 2026, 999).data_hash()
+    assert sum(p["initial_quota"] for p in gen.plans) == 12
+    assert [(s["id"], s["code"], s["name"], s["school_type"], s["unified_batch"], s["self_recruit_flag"]) for s in gen.schools] == [
+        (s["id"], s["code"], s["name"], s["type"], s["unified_batch"], s["self_recruit_flag"])
+        for s in golden["schools"]
+    ]
+    assert [(c["id"], c["exam_no"], c["name"], c["junior_id"], c["total_score"], c["tie_rank"]) for c in gen.candidates] == [
+        (c["id"], c["exam_no"], c["name"], c["junior_id"], c["total_score"], c["tie_seq"])
+        for c in golden["candidates"]
+    ]
+    assert [(p["id"], p["school_id"], p["batch"], p["category"], p["initial_quota"], p["control_line"]) for p in gen.plans] == [
+        (p["id"], p["school_id"], p["batch"], cat_map[p["category"]], p["initial_quota"], p["control_line"])
+        for p in golden["plans"]
+    ]
+    assert [(a["id"], a["plan_id"], a["school_id"], a["junior_id"], a["initial_quota"]) for a in gen.quota_allocations] == [
+        (a["id"], a["plan_id"], a["school_id"], a["junior_id"], a["initial_quota"])
+        for a in golden["quota_allocations"]
+    ]
+    assert [(q["id"], q["candidate_id"], q["school_id"], q["qualified"], q["assess_rank"]) for q in gen.qualifications] == [
+        (q["id"], q["candidate_id"], q["school_id"], q["status"] == "PASS", q["rank"])
+        for q in golden["qualifications"]
+    ]
+    assert [(v["id"], v["candidate_id"], v["batch"], v["vol_order"], v["target_school_id"]) for v in gen.volunteers] == [
+        (v["id"], v["candidate_id"], v["batch"], v["seq"], v["target_school_id"])
+        for v in golden["volunteers"]
+    ]
 
 
-def test_generate_scales_and_seed() -> None:
+def test_generate_scales_and_seat_ratios() -> None:
     medium = generate("medium", 2026, 42)
     assert medium.summary()["candidates"] == 2000
     assert medium.summary()["junior_schools"] == 50
     assert medium.summary()["high_schools"] == 20
-    other = generate("medium", 2026, 43)
-    assert medium.data_hash() != other.data_hash()
-    assert generate("medium", 2026, 42).data_hash() == medium.data_hash()
+    assert 1800 <= sum(p["initial_quota"] for p in medium.plans) <= 2000
+    assert len({a["junior_id"] for a in medium.quota_allocations}) == 50
+    assert medium.data_hash() != generate("medium", 2026, 43).data_hash()
+    assert medium.data_hash() == generate("medium", 2026, 42).data_hash()
 
 
-def test_generate_endpoint_and_import_flow(client: TestClient) -> None:
-    gen = client.post("/api/data/generate", json={"scale": "small", "seed": 2026})
-    assert gen.status_code == 200
-    body = gen.json()
-    assert body["summary"]["candidates"] == 16
-    assert body["persisted"] is True
-
-    # 学校 J1/J2 已由生成器写入，导入考生使用 code 引用
-    payload = _csv_bytes(
-        "exam_no,name,junior_code,total_score,tie_seq",
-        ["20269999,新增考生,J1,700,99"],
+def test_import_enums_flags_and_xlsx_float(client: TestClient) -> None:
+    bad_schools = _csv_bytes(
+        "code,name,type,unified_batch,self_recruit_flag",
+        ["X1,非法类型,BAD,,false", "X2,非法批次,HIGH,9,maybe"],
     )
     res = client.post(
         "/api/data/import",
-        data={"entity": "candidates", "year": "2026"},
-        files={"file": ("cand.csv", payload, "text/csv")},
+        data={"entity": "schools", "year": "2026"},
+        files={"file": ("schools.csv", bad_schools, "text/csv")},
     )
-    assert res.status_code == 200, res.text
-    assert res.json()["imported"] == 1
+    assert res.status_code == 422
+    codes = {e["code"] for e in res.json()["errors"]}
+    assert {"INVALID_SCHOOL_TYPE", "INVALID_SCHOOL", "INVALID_FLAG"} <= codes
 
-
-def test_import_reports_row_field_code_message(client: TestClient) -> None:
     client.post("/api/data/generate", json={"scale": "small", "seed": 2026})
-    # 第3行（数据第2条）分数非法、第4行考号重复
+    ok_xlsx = _xlsx_bytes(
+        ["exam_no", "name", "junior_code", "total_score", "tie_seq"],
+        [["20269001", "浮点分考生", "J1", 710.0, 99.0]],
+    )
+    r_ok = client.post(
+        "/api/data/import",
+        data={"entity": "candidates", "year": "2026"},
+        files={"file": ("c.xlsx", ok_xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert r_ok.status_code == 200, r_ok.text
+    assert r_ok.json()["imported"] == 1
+
+    bad_xlsx = _xlsx_bytes(
+        ["exam_no", "name", "junior_code", "total_score", "tie_seq"],
+        [["20269002", "小数分", "J1", 710.5, 100]],
+    )
+    r_bad = client.post(
+        "/api/data/import",
+        data={"entity": "candidates", "year": "2026"},
+        files={"file": ("bad.xlsx", bad_xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert r_bad.status_code == 422
+    assert r_bad.json()["errors"][0]["code"] == "INVALID_NUMBER"
+
+
+def test_import_rollback_and_negative_score(client: TestClient) -> None:
+    client.post("/api/data/generate", json={"scale": "small", "seed": 2026})
+    before = client.get("/api/candidates", params={"page_size": 100}).json()["total"]
+    assert before == 16
+
     payload = _csv_bytes(
         "exam_no,name,junior_code,total_score,tie_seq",
-        ["20269998,合法,J1,650,50", "20269997,非法分,J1,999,51", "20269998,重复,J1,640,52"],
+        [
+            "20269998,合法行,J1,650,50",
+            "20269997,超分,J1,999,51",
+            "20269996,负分,J1,-5,52",
+            "20269998,重复号,J1,640,53",
+        ],
     )
     res = client.post(
         "/api/data/import",
@@ -114,42 +150,146 @@ def test_import_reports_row_field_code_message(client: TestClient) -> None:
     assert res.status_code == 422
     errors = res.json()["errors"]
     assert all({"row", "field", "code", "message"} <= set(e) for e in errors)
-    codes = {e["code"] for e in errors}
-    assert "INVALID_SCORE" in codes
-    assert "DUPLICATE_CANDIDATE" in codes
+    assert {"INVALID_SCORE", "DUPLICATE_CANDIDATE"} <= {e["code"] for e in errors}
+    assert client.get("/api/candidates", params={"page_size": 100}).json()["total"] == before
 
 
-def test_import_header_mismatch(client: TestClient) -> None:
-    payload = _csv_bytes("wrong,header", ["a,b"])
-    res = client.post(
+def test_import_cross_table_rules_and_error_handling(client: TestClient) -> None:
+    client.post("/api/data/generate", json={"scale": "small", "seed": 2026})
+
+    bad_quota = _csv_bytes("school_code,junior_code,initial_quota", ["H1,J1,5"])
+    r_q = client.post(
+        "/api/data/import",
+        data={"entity": "quota_allocations", "year": "2026"},
+        files={"file": ("qa.csv", bad_quota, "text/csv")},
+    )
+    assert r_q.status_code == 422
+    assert {"DUPLICATE_QUOTA_ALLOCATION", "QUOTA_EXCEEDS_POOL"} <= {e["code"] for e in r_q.json()["errors"]}
+
+    bad_qual = _csv_bytes("exam_no,school_code,status,rank", ["20260003,H2,BAD,1", "20260004,H2,PASS,1"])
+    r_ql = client.post(
+        "/api/data/import",
+        data={"entity": "qualifications", "year": "2026"},
+        files={"file": ("q.csv", bad_qual, "text/csv")},
+    )
+    assert r_ql.status_code == 422
+    assert {"INVALID_STATUS", "INVALID_QUALIFICATION"} <= {e["code"] for e in r_ql.json()["errors"]}
+
+    bad_dup_qual = _csv_bytes("exam_no,school_code,status,rank", ["20260003,H1,PASS,1"])
+    r_qd = client.post(
+        "/api/data/import",
+        data={"entity": "qualifications", "year": "2026"},
+        files={"file": ("qd.csv", bad_dup_qual, "text/csv")},
+    )
+    assert r_qd.status_code == 422
+    assert "DUPLICATE_ASSESS_RANK" in {e["code"] for e in r_qd.json()["errors"]}
+
+    bad_vol = _csv_bytes("exam_no,batch,seq,target_school_code", ["20260016,3,2,H1"])
+    r_v = client.post(
+        "/api/data/import",
+        data={"entity": "volunteers", "year": "2026"},
+        files={"file": ("v.csv", bad_vol, "text/csv")},
+    )
+    assert r_v.status_code == 422
+    assert r_v.json()["errors"][0]["code"] == "VOLUNTEER_ORDER_GAP"
+
+    bad_plan = _csv_bytes("school_code,batch,category,initial_quota,control_line", ["H3,1,SELF_ENROLL,2,492"])
+    r_p = client.post(
+        "/api/data/import",
+        data={"entity": "plans", "year": "2026"},
+        files={"file": ("p.csv", bad_plan, "text/csv")},
+    )
+    assert r_p.status_code == 422
+    assert r_p.json()["errors"][0]["code"] == "INVALID_PLAN_COMBINATION"
+
+    gbk_res = client.post(
         "/api/data/import",
         data={"entity": "candidates", "year": "2026"},
-        files={"file": ("x.csv", payload, "text/csv")},
+        files={"file": ("gbk.csv", "考号,姓名".encode("gbk"), "text/csv")},
     )
-    assert res.status_code == 422
-    assert res.json()["errors"][0]["code"] == "INVALID_HEADER"
+    assert gbk_res.status_code == 422
+    assert gbk_res.json()["errors"][0]["code"] == "INVALID_ENCODING"
+
+    bad_ext = client.post(
+        "/api/data/import",
+        data={"entity": "candidates", "year": "2026"},
+        files={"file": ("bad.txt", b"hello", "text/plain")},
+    )
+    assert bad_ext.status_code == 422
+    assert bad_ext.json()["errors"][0]["code"] == "INVALID_FORMAT"
+
+    bad_ent = client.post(
+        "/api/data/import",
+        data={"entity": "unknown", "year": "2026"},
+        files={"file": ("x.csv", b"a\n1", "text/csv")},
+    )
+    assert bad_ent.status_code == 422
 
 
-def test_import_demo_dirty_sample(client: TestClient) -> None:
+def test_import_demo_dirty_runs_real_validator(client: TestClient) -> None:
+    client.post("/api/data/generate", json={"scale": "small", "seed": 2026})
     res = client.post(
         "/api/data/import",
         data={"entity": "candidates", "year": "2026", "demo_dirty": "true"},
     )
     assert res.status_code == 422
-    errors = res.json()["errors"]
-    assert len(errors) >= 3
-    assert {e["code"] for e in errors} >= {"INVALID_SCORE", "DUPLICATE_TIE_RANK"}
+    codes = {e["code"] for e in res.json()["errors"]}
+    assert {"INVALID_SCORE", "INVALID_SCHOOL_CODE", "DUPLICATE_CANDIDATE", "DUPLICATE_TIE_RANK"} <= codes
 
 
-def test_export(client: TestClient) -> None:
-    client.post("/api/data/generate", json={"scale": "small", "seed": 2026})
-    run = client.post("/api/runs", json={"mode": "FULL", "target_batch": 4}).json()
+def test_export_and_persist_conflict_after_run(client: TestClient) -> None:
+    gen = client.post("/api/data/generate", json={"scale": "small", "seed": 2026})
+    assert gen.status_code == 200
+    assert gen.json()["summary"]["candidates"] == 16
+
+    run_res = client.post("/api/runs", json={"mode": "FULL", "target_batch": 4})
+    assert run_res.status_code == 201
+    run = run_res.json()
+    assert run["invariants"] and all(run["invariants"].values())
+
+    stats = client.get(f"/api/stats/{run['id']}").json()
+    assert stats["overview"]["total_initial_quota"] == 12
+    assert stats["overview"]["admitted_candidates"] == 11
+
+    conflict = client.post("/api/data/generate", json={"scale": "small", "seed": 2026, "persist": True})
+    assert conflict.status_code == 409
+
+    preview = client.post("/api/data/generate", json={"scale": "small", "seed": 2026, "persist": False})
+    assert preview.status_code == 200
+    assert preview.json()["persisted"] is False
 
     res = client.get(f"/api/export/{run['id']}", params={"format": "xlsx"})
     assert res.status_code == 200
     wb = load_workbook(io.BytesIO(res.content))
-    assert set(["录取名单", "计划完成表", "结转流水", "统计汇总"]).issubset(set(wb.sheetnames))
+    assert {"录取名单", "计划完成表", "结转流水", "统计汇总"} <= set(wb.sheetnames)
 
     csv_res = client.get(f"/api/export/{run['id']}", params={"format": "csv"})
     assert csv_res.status_code == 200
     assert "# 录取名单" in csv_res.text
+
+    assert client.get("/api/export/999999", params={"format": "csv"}).status_code == 404
+    assert client.get(f"/api/export/{run['id']}", params={"format": "pdf"}).status_code == 400
+
+
+def test_unrelated_volunteer_gap_does_not_block_import() -> None:
+    from app.data_io.importer import ROW
+    from app.data_io.validators import validate_rows
+
+    ds = {
+        "plans": [{"school_id": 3, "batch": 3}],
+        "volunteers": [{"candidate_id": 1, "batch": 3, "vol_order": 2, "target_school_id": 3}],
+    }
+    imported = [{ROW: 2, "candidate_id": 2, "batch": 3, "vol_order": 1, "target_school_id": 3}]
+    assert validate_rows("volunteers", imported, ds) == []
+
+
+def test_generate_large_seat_ratio_and_junior_coverage() -> None:
+    large = generate("large", 2026, 2026)
+    assert large.summary()["candidates"] == 150_000
+    assert large.summary()["junior_schools"] == 500
+    assert large.summary()["high_schools"] == 150
+    total_quota = sum(p["initial_quota"] for p in large.plans)
+    assert 140_000 <= total_quota <= 150_000
+    assert len({a["junior_id"] for a in large.quota_allocations}) == 500
+    assert len(large.candidates[0]["exam_no"]) == 10
+    assert len(large.candidates[-1]["exam_no"]) == 10
