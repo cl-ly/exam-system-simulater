@@ -771,9 +771,14 @@ function decorateEntityRows(key, list) {
     }))
   }
   if (key === 'plans') {
+    const allocSums = {}
+    for (const q of db.quota_allocations) {
+      allocSums[q.plan_id] = (allocSums[q.plan_id] || 0) + Number(q.initial_quota || 0)
+    }
     return list.map((p) => ({
       ...p,
-      school_name: schoolMap[p.school_id] ? `${schoolMap[p.school_id].code} ${schoolMap[p.school_id].name}` : ''
+      school_name: schoolMap[p.school_id] ? `${schoolMap[p.school_id].code} ${schoolMap[p.school_id].name}` : '',
+      allocated_quota_sum: p.batch === 2 ? (allocSums[p.id] || 0) : null
     }))
   }
   if (key === 'quota_allocations') {
@@ -838,6 +843,9 @@ async function handleRequest(config) {
       const schoolType = params.school_type || params.type
       if (schoolType) list = list.filter((x) => x.type === schoolType)
       if (params.candidate_id) list = list.filter((x) => x.candidate_id === Number(params.candidate_id))
+      if (params.plan_id) list = list.filter((x) => x.plan_id === Number(params.plan_id))
+      if (params.school_id) list = list.filter((x) => x.school_id === Number(params.school_id))
+      if (params.junior_id) list = list.filter((x) => x.junior_id === Number(params.junior_id))
       if (params.keyword) {
         const kw = String(params.keyword).toLowerCase()
         list = list.filter((x) => JSON.stringify(x).toLowerCase().includes(kw))

@@ -71,3 +71,46 @@ test('本地演示保留会话历史，确认前不生成', async () => {
   await run(() => true, () => true, true)
   assert.equal(writes.length, 1)
 })
+
+test('Mock 名额分配支持分页筛选且第二批计划汇总 allocated_quota_sum', async () => {
+  const prevStorage = globalThis.sessionStorage
+  globalThis.sessionStorage = {
+    getItem: () => 'true',
+    setItem: () => {}
+  }
+  try {
+    const { mockRequest } = await import('../src/api/mock.js')
+    const plansRes = await mockRequest({ method: 'GET', url: '/plans', params: { page: 1, page_size: 50 } })
+    const batch2Pools = plansRes.items.filter((p) => p.batch === 2 && p.category === 'QUOTA_POOL')
+    assert.ok(batch2Pools.length >= 2)
+    for (const pool of batch2Pools) {
+      assert.equal(typeof pool.allocated_quota_sum, 'number')
+      const filtered = await mockRequest({
+        method: 'GET',
+        url: '/quota-allocations',
+        params: { plan_id: pool.id, page: 1, page_size: 1 }
+      })
+      assert.ok(filtered.total >= 1)
+      assert.equal(filtered.items.length, 1)
+      assert.equal(filtered.items[0].plan_id, pool.id)
+      const all = await mockRequest({
+        method: 'GET',
+        url: '/quota-allocations',
+        params: { school_id: pool.school_id, junior_id: filtered.items[0].junior_id, page: 1, page_size: 20 }
+      })
+      assert.ok(all.total >= 1)
+      assert.ok(all.items.every((q) => q.school_id === pool.school_id && q.junior_id === filtered.items[0].junior_id))
+      const poolAll = await mockRequest({
+        method: 'GET',
+        url: '/quota-allocations',
+        params: { plan_id: pool.id, page: 1, page_size: 100 }
+      })
+      assert.equal(
+        pool.allocated_quota_sum,
+        poolAll.items.reduce((sum, q) => sum + q.initial_quota, 0)
+      )
+    }
+  } finally {
+    globalThis.sessionStorage = prevStorage
+  }
+})

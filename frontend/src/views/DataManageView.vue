@@ -61,7 +61,7 @@
       @close="loadError = ''"
     >
       <template #default>
-        <el-button link type="danger" @click="loadTable">重试</el-button>
+        <el-button link type="danger" @click="refreshAll">重试</el-button>
       </template>
     </el-alert>
 
@@ -87,7 +87,7 @@
           >
             <template #prefix><el-icon><Search /></el-icon></template>
           </el-input>
-          <el-button :loading="loading" @click="loadTable">
+          <el-button :loading="loading" @click="refreshAll">
             <el-icon><Refresh /></el-icon>
             <span>刷新</span>
           </el-button>
@@ -198,7 +198,7 @@
           :total="total"
           :page-sizes="[10, 20, 50]"
           layout="sizes, prev, pager, next"
-          @current-change="loadTable"
+          @current-change="() => loadTable(false)"
           @size-change="handleSizeChange"
         />
       </div>
@@ -208,13 +208,37 @@
           <div>
             <h2 class="section-title">第二批名额分配明细</h2>
           </div>
-          <el-button size="small" :disabled="quotaHighOptions.length === 0" @click="openQuotaCreate">
-            <el-icon><Plus /></el-icon>
-            <span>新增名额分配</span>
-          </el-button>
+          <div class="filter-bar">
+            <el-select
+              v-model="quotaFilterSchoolId"
+              placeholder="筛选高中"
+              clearable
+              filterable
+              size="small"
+              style="width: 170px"
+              @change="handleQuotaFilterChange"
+            >
+              <el-option v-for="s in quotaHighOptions" :key="s.id" :label="`${s.code} ${s.name}`" :value="s.id" />
+            </el-select>
+            <el-select
+              v-model="quotaFilterJuniorId"
+              placeholder="筛选初中"
+              clearable
+              filterable
+              size="small"
+              style="width: 170px"
+              @change="handleQuotaFilterChange"
+            >
+              <el-option v-for="s in juniorOptions" :key="s.id" :label="`${s.code} ${s.name}`" :value="s.id" />
+            </el-select>
+            <el-button size="small" :disabled="quotaHighOptions.length === 0" @click="openQuotaCreate">
+              <el-icon><Plus /></el-icon>
+              <span>新增名额分配</span>
+            </el-button>
+          </div>
         </div>
         <div class="table-wrap" role="region" aria-label="第二批名额分配明细表" tabindex="0">
-          <el-table :data="quotaRows" border stripe size="small" empty-text="暂无第二批名额分配记录">
+          <el-table v-loading="quotaLoading" :data="quotaRows" border stripe size="small" empty-text="暂无第二批名额分配记录">
             <el-table-column label="高中" min-width="170">
               <template #default="{ row }">{{ row.school_name || schoolName(row.school_id) }}</template>
             </el-table-column>
@@ -234,6 +258,18 @@
               </template>
             </el-table-column>
           </el-table>
+        </div>
+        <div class="pagination-bar">
+          <span class="total-hint tabular">共 {{ quotaTotal }} 条</span>
+          <el-pagination
+            v-model:current-page="quotaPage"
+            v-model:page-size="quotaPageSize"
+            :total="quotaTotal"
+            :page-sizes="[10, 20, 50, 100]"
+            layout="sizes, prev, pager, next"
+            @current-change="loadQuotas"
+            @size-change="handleQuotaSizeChange"
+          />
         </div>
       </div>
     </section>
@@ -545,8 +581,18 @@ const pageSize = ref(20)
 const total = ref(0)
 const rows = ref([])
 const quotaRows = ref([])
+const quotaPage = ref(1)
+const quotaPageSize = ref(20)
+const quotaTotal = ref(0)
+const quotaLoading = ref(false)
+const quotaFilterSchoolId = ref(null)
+const quotaFilterJuniorId = ref(null)
+const quotaPoolAssigned = ref(null)
 const allSchools = ref([])
 const allPlans = ref([])
+let lookupsLoaded = false
+let quotaReqSeq = 0
+let poolAssignedReqSeq = 0
 const candidateOptions = ref([])
 const searchingCands = ref(false)
 const loading = ref(false)
@@ -611,10 +657,11 @@ const quotaHighOptions = computed(() => {
 
 const selectedPool = computed(() => quotaPoolPlans.value.find((p) => p.id === quotaForm.value.plan_id))
 const quotaAvailable = computed(() => {
-  const assigned = quotaRows.value
-    .filter((q) => q.plan_id === quotaForm.value.plan_id && q.id !== editingQuotaId.value)
-    .reduce((sum, q) => sum + q.initial_quota, 0)
-  return (selectedPool.value?.initial_quota ?? 0) - assigned
+  const pool = selectedPool.value
+  if (!pool) return 0
+  const baseAssigned = quotaPoolAssigned.value ?? pool.allocated_quota_sum ?? 0
+  const selfUsed = editingQuotaId.value && originalQuota?.plan_id === pool.id ? Number(originalQuota.initial_quota || 0) : 0
+  return Number(pool.initial_quota || 0) - (baseAssigned - selfUsed)
 })
 
 function schoolsForBatch(batch) {
@@ -775,20 +822,61 @@ async function searchCandidates(query = '') {
   }
 }
 
-async function loadLookups() {
+async function loadLookups(force = false) {
+  if (lookupsLoaded && !force) return
   const [schools, plans] = await Promise.all([
     fetchAllPages((p) => api.listEntities('schools', p)),
     fetchAllPages((p) => api.listEntities('plans', p))
   ])
   allSchools.value = schools
   allPlans.value = plans
+  lookupsLoaded = true
 }
 
-async function loadTable() {
+async function loadQuotas() {
+  const seq = ++quotaReqSeq
+  quotaLoading.value = true
+  try {
+    const params = { page: quotaPage.value, page_size: quotaPageSize.value }
+    if (quotaFilterSchoolId.value) params.school_id = quotaFilterSchoolId.value
+    if (quotaFilterJuniorId.value) params.junior_id = quotaFilterJuniorId.value
+    const res = await api.listEntities('quota-allocations', params)
+    if (seq !== quotaReqSeq) return
+    quotaRows.value = res.items || []
+    quotaTotal.value = res.total ?? quotaRows.value.length
+  } catch (err) {
+    if (seq === quotaReqSeq) loadError.value = err.message || '加载名额分配失败'
+  } finally {
+    if (seq === quotaReqSeq) quotaLoading.value = false
+  }
+}
+
+async function loadPoolAssigned(planId) {
+  const seq = ++poolAssignedReqSeq
+  const pool = quotaPoolPlans.value.find((p) => p.id === planId)
+  if (!pool) {
+    quotaPoolAssigned.value = 0
+    return
+  }
+  if (pool.allocated_quota_sum != null) {
+    quotaPoolAssigned.value = Number(pool.allocated_quota_sum)
+    return
+  }
+  quotaPoolAssigned.value = null
+  try {
+    const items = await fetchAllPages((p) => api.listEntities('quota-allocations', { ...p, plan_id: planId }))
+    if (seq !== poolAssignedReqSeq) return
+    quotaPoolAssigned.value = items.reduce((sum, q) => sum + Number(q.initial_quota || 0), 0)
+  } catch {
+    if (seq === poolAssignedReqSeq) quotaPoolAssigned.value = 0
+  }
+}
+
+async function loadTable(forceLookups = false) {
   loading.value = true
   loadError.value = ''
   try {
-    await loadLookups()
+    await loadLookups(forceLookups)
     const params = { page: page.value, page_size: pageSize.value }
     if (keyword.value.trim()) params.keyword = keyword.value.trim()
     if (activeTab.value === 'high_schools') params.school_type = 'HIGH'
@@ -798,13 +886,27 @@ async function loadTable() {
     total.value = res.total ?? rows.value.length
 
     if (activeTab.value === 'plans') {
-      quotaRows.value = await fetchAllPages((p) => api.listEntities('quota-allocations', p))
+      await loadQuotas()
     }
   } catch (err) {
     loadError.value = err.message || '加载基础数据失败'
   } finally {
     loading.value = false
   }
+}
+
+function refreshAll() {
+  return loadTable(true)
+}
+
+function handleQuotaFilterChange() {
+  quotaPage.value = 1
+  loadQuotas()
+}
+
+function handleQuotaSizeChange() {
+  quotaPage.value = 1
+  loadQuotas()
 }
 
 function handleSearch() {
@@ -895,7 +997,7 @@ async function submitForm() {
     }
     ElMessage.success('已保存')
     formVisible.value = false
-    await loadTable()
+    await loadTable(['schools', 'plans'].includes(path))
   } catch (err) {
     if (err instanceof DataManagementError) ElMessage.error(err.message)
   } finally {
@@ -908,7 +1010,7 @@ async function handleDelete(id) {
   try {
     await api.deleteEntity(entityApiPath(), id)
     ElMessage.success('已删除')
-    await loadTable()
+    await loadTable(['schools', 'plans'].includes(entityApiPath()))
   } catch {
   } finally {
     deletingId.value = null
@@ -918,10 +1020,12 @@ async function handleDelete(id) {
 function syncQuotaPlanId(schoolId) {
   const matched = quotaPoolPlans.value.find((p) => p.school_id === schoolId)
   quotaForm.value.plan_id = matched ? matched.id : null
+  loadPoolAssigned(quotaForm.value.plan_id)
 }
 
 async function openQuotaCreate() {
   editingQuotaId.value = null
+  originalQuota = null
   const firstHighId = quotaHighOptions.value[0]?.id ?? null
   quotaForm.value = {
     plan_id: null,
@@ -944,6 +1048,7 @@ async function openQuotaEdit(row) {
     initial_quota: row.initial_quota
   }
   if (!quotaForm.value.plan_id) syncQuotaPlanId(row.school_id)
+  else loadPoolAssigned(quotaForm.value.plan_id)
   originalQuota = { ...quotaForm.value }
   quotaDialogVisible.value = true
   await nextTick()
@@ -976,7 +1081,7 @@ async function submitQuota() {
       ElMessage.success('已添加名额分配')
     }
     quotaDialogVisible.value = false
-    await loadTable()
+    await loadTable(true)
   } catch (err) {
     if (err instanceof DataManagementError) ElMessage.error(err.message)
   } finally {
@@ -989,7 +1094,8 @@ async function handleDeleteQuota(id) {
   try {
     await api.deleteEntity('quota-allocations', id)
     ElMessage.success('已删除')
-    await loadTable()
+    if (quotaRows.value.length === 1 && quotaPage.value > 1) quotaPage.value -= 1
+    await loadTable(true)
   } catch {
   } finally {
     deletingQuotaId.value = null
@@ -1042,8 +1148,9 @@ async function submitImport(demoDirty) {
     importVisible.value = false
     candidateOptions.value = []
     page.value = 1
+    quotaPage.value = 1
     keyword.value = ''
-    await loadTable()
+    await loadTable(true)
   } catch (err) {
     const errs = err.response?.data?.errors
     if (Array.isArray(errs)) {
@@ -1079,8 +1186,11 @@ async function submitGenerate() {
     candidateOptions.value = []
     keyword.value = ''
     page.value = 1
+    quotaPage.value = 1
+    quotaFilterSchoolId.value = null
+    quotaFilterJuniorId.value = null
     if (res.run_id) appStore.setActiveRun(res.run_id)
-    await Promise.all([loadTable(), appStore.refreshRuns()])
+    await Promise.all([loadTable(true), appStore.refreshRuns()])
   } catch (err) {
     if (isCurrent() && err instanceof DataManagementError) ElMessage.error(err.message)
   } finally {
@@ -1098,7 +1208,11 @@ watch(
     genForm.value.scale = 'small'
     candidateOptions.value = []
     page.value = 1
-    loadTable()
+    quotaPage.value = 1
+    quotaFilterSchoolId.value = null
+    quotaFilterJuniorId.value = null
+    lookupsLoaded = false
+    loadTable(true)
   }
 )
 
