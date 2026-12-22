@@ -9,6 +9,11 @@ node_modules/
 dist/
 coverage/
 
+# Release build artifacts
+build/
+release/
+*.spec
+
 # IDE
 .vscode/
 .idea/

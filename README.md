@@ -4,7 +4,11 @@
 
 ## 快速启动
 
-### 1. 前端演示（Mock 模式）
+### 1. Windows 绿色版（免装环境）
+
+前往 [GitHub Releases](https://github.com/cl-ly/exam-system-simulater/releases/latest) 下载 `gz-admission-sim-win64-v1.0.0.zip`，完整解压后双击 `gz-admission-sim.exe` 即可使用（内置前后端与 SQLite，首次启动自动建库并载入 16 人示例，无需安装 Python / Node.js / Docker）。
+
+### 2. 前端演示（Mock 模式）
 
 安装 Node.js 20+ 与 npm 10+，在仓库根目录执行：
 
@@ -25,7 +29,7 @@ npm --prefix frontend run dev -- --host 127.0.0.1
 
 默认 16 人样例（`L=492`、`G1=712`、`Δ=40`）：总计划 **12**、录取 **11**（四批 1 / 3 / 5 / 2）、未录取 **5**、完成率 **91.7%**。陈甲（690）与林乙（710）同属第二梯度，陈甲第一志愿先录执信，林乙第二志愿滑档；林乙改为第一志愿后反超。
 
-### 2. 真实后端（FastAPI + SQLite）
+### 3. 真实后端（FastAPI + SQLite）
 
 需要 Python 3.11+。首次启动先执行迁移（当前为 `0003`，共 12 张表）：
 
@@ -62,7 +66,7 @@ python scripts/seed_demo.py
 - 四维结果查询、统计看板（含 `rule_params`、`inversions`，无人录取返回 `null`）、滑档对照（限定 `FULL` 基准、`replace_all_batches: true`）
 - 流式导出（`GET /api/export/{run_id}?format=xlsx|csv`）与学校级倒挂分析（`GET /api/data/inversion/{run_id}`）
 
-### 3. Docker Compose / 一键脚本
+### 4. Docker Compose / 一键脚本
 
 ```sh
 docker compose up --build -d
