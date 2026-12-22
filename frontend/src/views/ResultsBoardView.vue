@@ -97,21 +97,46 @@
       </div>
 
       <div class="charts-grid">
-        <section class="surface-card" role="region" aria-label="各梯度分数段考生分布与录取占比图">
+        <section class="surface-card chart-card" role="region" aria-label="各梯度考生分布、录取人数与录取率图">
           <div class="section-head">
             <h2 class="section-title">各梯度录取情况</h2>
-            <span v-if="runRuleParams" class="rule-meta mono">
-              G1={{ runRuleParams.line_g1 }} · Δ={{ runRuleParams.line_delta }} · L={{ runRuleParams.line_min }}
-            </span>
+            <div class="chart-meta">
+              <span v-if="scoreChartSummary" class="rule-meta tabular">{{ scoreChartSummary }}</span>
+              <span v-if="runRuleParams" class="rule-meta mono">
+                G1={{ runRuleParams.line_g1 }} · Δ={{ runRuleParams.line_delta }} · L={{ runRuleParams.line_min }}
+              </span>
+            </div>
           </div>
           <div ref="scoreChartRef" class="chart-canvas" />
         </section>
 
-        <section class="surface-card" role="region" aria-label="各批次计划完成率对比图">
+        <section class="surface-card chart-card" role="region" aria-label="各批次计划、结转与完成率对比图">
           <div class="section-head">
-            <h2 class="section-title">各批次计划完成率</h2>
+            <h2 class="section-title">各批次计划与完成情况</h2>
+            <span v-if="batchChartSummary" class="rule-meta tabular">{{ batchChartSummary }}</span>
           </div>
           <div ref="batchChartRef" class="chart-canvas" />
+          <div v-if="batchSummaryRows.length" class="batch-strip" aria-label="各批次最低分与末位考生">
+            <div v-for="item in batchSummaryRows" :key="item.batch" class="batch-strip-item">
+              <div class="batch-strip-head">
+                <strong>{{ batchShortName(item.batch) }}</strong>
+                <span class="mono">{{ item.rate }}%</span>
+              </div>
+              <div class="batch-strip-line tabular">
+                最低分 <strong class="mono">{{ item.min_score ?? '无' }}</strong>
+                <template v-if="item.transferred_in"> · 转入 <span class="mono">{{ fmtNum(item.transferred_in) }}</span></template>
+                <template v-if="item.transferred_out"> · 转出 <span class="mono">{{ fmtNum(item.transferred_out) }}</span></template>
+                <template v-if="item.remain"> · 剩余 <span class="mono">{{ fmtNum(item.remain) }}</span></template>
+              </div>
+              <div class="batch-strip-last tabular">
+                末位：
+                <template v-if="item.last_admitted">
+                  {{ item.last_admitted.candidate_name }}（{{ item.last_admitted.score }}分 · 志愿{{ item.last_admitted.vol_seq }} · 同分序{{ item.last_admitted.tie_seq }}）
+                </template>
+                <template v-else>无</template>
+              </div>
+            </div>
+          </div>
         </section>
       </div>
 
@@ -629,8 +654,42 @@ const planLastAdmittedMap = ref({})
 
 const scoreChartRef = ref(null)
 const batchChartRef = ref(null)
+const scoreDistributionRows = ref([])
+const batchSummaryRows = ref([])
 let scoreChart = null
 let batchChart = null
+let chartResizeObserver = null
+let lastScoreNarrow = null
+let lastBatchNarrow = null
+const BATCH_NAMES = {
+  1: '第1批 · 自主招生',
+  2: '第2批 · 名额分配',
+  3: '第3批 · 示范高中统招',
+  4: '第4批 · 公办高中统招'
+}
+
+const fmtNum = (val) => Number(val ?? 0).toLocaleString('zh-CN')
+const batchShortName = (batch) => BATCH_NAMES[batch] || `第${batch}批`
+
+const scoreChartSummary = computed(() => {
+  const rows = scoreDistributionRows.value
+  if (!rows.length) return ''
+  const total = rows.reduce((s, d) => s + Number(d.total ?? 0), 0)
+  const admitted = rows.reduce((s, d) => s + Number(d.admitted ?? 0), 0)
+  const unadmitted = Math.max(total - admitted, 0)
+  const rate = total ? ((admitted / total) * 100).toFixed(1) : '0.0'
+  return `考生 ${fmtNum(total)} · 已录 ${fmtNum(admitted)} · 未录 ${fmtNum(unadmitted)} · 录取率 ${rate}%`
+})
+
+const batchChartSummary = computed(() => {
+  const rows = batchSummaryRows.value
+  if (!rows.length) return ''
+  const initial = rows.reduce((s, b) => s + Number(b.initial ?? b.effective ?? 0), 0)
+  const transferred = rows.reduce((s, b) => s + Number(b.transferred_in ?? 0), 0)
+  const admitted = rows.reduce((s, b) => s + Number(b.admitted ?? 0), 0)
+  const remain = rows.reduce((s, b) => s + Number(b.remain ?? 0), 0)
+  return `初始计划 ${fmtNum(initial)} · 结转 ${fmtNum(transferred)} · 已录 ${fmtNum(admitted)} · 剩余 ${fmtNum(remain)}`
+})
 
 function runSucceeded(run) {
   return ['SUCCESS', 'COMPLETED'].includes(run?.status)
@@ -691,77 +750,379 @@ const traceSummary = computed(() => {
   return [...new Set(logs.map((l) => l.reason_code && reasonText(l.reason_code)).filter(Boolean))].join('、') || '没有找到这些志愿的投档记录。'
 })
 
+function formatBandAxisLabel(rawBand, shareText, narrow) {
+  const text = String(rawBand ?? '')
+  const match = text.match(/^(.+?)\s*\((.+)\)$/)
+  const title = (match ? match[1] : text).trim()
+  const range = match ? match[2].replace(/>=/g, '≥').replace(/<=/g, '≤').replace(/-/g, '–') : ''
+  if (narrow) {
+    const shortTitle = title.replace('梯度', '档').replace('控制线', 'L')
+    return range ? `${shortTitle}\n${range}` : shortTitle
+  }
+  return [title, range, shareText].filter(Boolean).join('\n')
+}
+
 function handleResize() {
+  const scoreNarrow = (scoreChartRef.value?.clientWidth || window.innerWidth) < 680
+  const batchNarrow = (batchChartRef.value?.clientWidth || window.innerWidth) < 680
+  if (
+    ready.value &&
+    ((lastScoreNarrow !== null && scoreNarrow !== lastScoreNarrow) ||
+      (lastBatchNarrow !== null && batchNarrow !== lastBatchNarrow))
+  ) {
+    renderCharts(scoreDistributionRows.value, batchSummaryRows.value, runRuleParams.value)
+  }
   scoreChart?.resize()
   batchChart?.resize()
+}
+
+function ensureChartObserver() {
+  if (typeof ResizeObserver === 'undefined') return
+  if (!chartResizeObserver) {
+    chartResizeObserver = new ResizeObserver(() => handleResize())
+  }
+  chartResizeObserver.disconnect()
+  if (scoreChartRef.value) chartResizeObserver.observe(scoreChartRef.value)
+  if (batchChartRef.value) chartResizeObserver.observe(batchChartRef.value)
+}
+
+function barValuesWithHiddenZero(values) {
+  return values.map((v) => (v === 0 ? { value: 0, itemStyle: { opacity: 0 } } : v))
+}
+
+function niceAxisMax(val) {
+  if (!val || val <= 0) return 1
+  const raw = val * 1.28
+  if (raw <= 10) return Math.ceil(raw)
+  const mag = 10 ** Math.floor(Math.log10(raw))
+  return Math.ceil(raw / mag) * mag
 }
 
 function renderCharts(scoreDist, batchSum, rp) {
   if (scoreChartRef.value) {
     if (!scoreChart) scoreChart = echarts.init(scoreChartRef.value)
+    const narrow = (scoreChartRef.value.clientWidth || window.innerWidth) < 680
+    lastScoreNarrow = narrow
+    const totals = scoreDist.map((d) => Number(d.total ?? 0))
+    const admittedList = scoreDist.map((d) => Number(d.admitted ?? 0))
+    const unadmittedList = scoreDist.map((d, i) => Math.max(totals[i] - admittedList[i], 0))
+    const rates = scoreDist.map((_, i) => (totals[i] > 0 ? Number(((admittedList[i] / totals[i]) * 100).toFixed(1)) : 0))
+    const grandTotal = totals.reduce((s, v) => s + v, 0)
+    const shares = totals.map((v) => (grandTotal > 0 ? ((v / grandTotal) * 100).toFixed(1) : '0.0'))
+
     const markLines = []
-    if (scoreDist.length > 0 && rp?.line_g1 !== undefined) {
+    if (scoreDist.length > 0 && rp?.line_g1 !== undefined && rp?.line_g1 !== null) {
       markLines.push({
         xAxis: 0,
         name: `G1 (${rp.line_g1})`,
         lineStyle: { color: '#2359ca', type: 'dashed', width: 1.5 },
-        label: { formatter: `G1 ≥${rp.line_g1}`, position: 'end', distance: 6, color: '#2359ca', fontSize: 11 }
+        label: {
+          formatter: `G1 ≥${rp.line_g1}`,
+          position: 'end',
+          align: 'left',
+          distance: narrow ? 4 : 10,
+          offset: narrow ? [6, 0] : [0, 0],
+          color: '#2359ca',
+          backgroundColor: '#eff6ff',
+          borderRadius: 4,
+          padding: [2, 6],
+          fontSize: narrow ? 10 : 11
+        }
       })
     }
-    if (scoreDist.length > 1 && rp?.line_min !== undefined) {
+    if (scoreDist.length > 1 && rp?.line_min !== undefined && rp?.line_min !== null) {
       markLines.push({
         xAxis: scoreDist.length - 1,
         name: `L (${rp.line_min})`,
-        lineStyle: { color: '#DC2626', type: 'dashed', width: 1.5 },
-        label: { formatter: `低于 L (${rp.line_min})`, position: 'end', distance: 6, color: '#DC2626', fontSize: 11 }
+        lineStyle: { color: '#dc2626', type: 'dashed', width: 1.5 },
+        label: {
+          formatter: `低于 L (${rp.line_min})`,
+          position: 'end',
+          align: 'right',
+          distance: narrow ? 4 : 10,
+          color: '#b91c1c',
+          backgroundColor: '#fef2f2',
+          borderRadius: 4,
+          padding: [2, 6],
+          fontSize: narrow ? 10 : 11
+        }
       })
     }
 
     scoreChart.setOption({
-      tooltip: { trigger: 'axis' },
-      legend: { data: ['分段总人数', '已录取人数'], top: 0 },
-      grid: { left: 56, right: 24, top: 56, bottom: 72 },
-      xAxis: { type: 'category', data: scoreDist.map((d) => d.band), axisLabel: { fontSize: 11, hideOverlap: true, rotate: 28 } },
-      yAxis: { type: 'value', minInterval: 1 },
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        formatter: (params) => {
+          const idx = params?.[0]?.dataIndex ?? 0
+          const row = scoreDist[idx]
+          if (!row) return ''
+          return [
+            `<strong>${row.band}</strong>`,
+            `分段总人数：${fmtNum(totals[idx])}（占全体 ${shares[idx]}%）`,
+            `已录取人数：${fmtNum(admittedList[idx])}`,
+            `未录取人数：${fmtNum(unadmittedList[idx])}`,
+            `梯度录取率：${rates[idx]}%`
+          ].join('<br/>')
+        }
+      },
+      legend: {
+        data: ['分段总人数', '已录取人数', '未录取人数', '录取率(%)'],
+        top: 0,
+        itemWidth: narrow ? 12 : 20,
+        itemHeight: narrow ? 8 : 12,
+        itemGap: narrow ? 8 : 14,
+        textStyle: { fontSize: narrow ? 11 : 12 }
+      },
+      grid: { left: narrow ? 48 : 74, right: narrow ? 44 : 58, top: narrow ? 104 : 84, bottom: narrow ? 68 : 68 },
+      xAxis: {
+        type: 'category',
+        data: scoreDist.map((d, i) => formatBandAxisLabel(d.band, `占比 ${shares[i]}%`, narrow)),
+        axisLabel: { fontSize: narrow ? 10 : 12, lineHeight: narrow ? 13 : 16, interval: 0, rotate: narrow ? 35 : 0 }
+      },
+      yAxis: [
+        {
+          type: 'value',
+          name: '人数',
+          nameGap: narrow ? 22 : 14,
+          minInterval: 1,
+          max: (val) => niceAxisMax(val.max),
+          axisLabel: { fontSize: narrow ? 10 : 12, formatter: (v) => fmtNum(v) }
+        },
+        {
+          type: 'value',
+          name: narrow ? '%' : '录取率(%)',
+          nameGap: narrow ? 22 : 14,
+          min: 0,
+          max: 100,
+          interval: 20,
+          splitLine: { show: false },
+          axisLabel: { fontSize: narrow ? 10 : 12, formatter: '{value}%' }
+        }
+      ],
       series: [
         {
           name: '分段总人数',
           type: 'bar',
-          data: scoreDist.map((d) => d.total),
+          barMaxWidth: 34,
+          barGap: '16%',
+          z: 2,
+          data: totals,
           itemStyle: { color: '#94A3B8', borderRadius: [4, 4, 0, 0] },
-          markLine: {
-            symbol: ['none', 'none'],
-            silent: true,
-            data: markLines
-          }
+          label: {
+            show: !narrow,
+            position: 'top',
+            fontSize: 11,
+            color: '#475569',
+            backgroundColor: 'rgba(255,255,255,0.85)',
+            borderRadius: 2,
+            padding: [0, 2],
+            formatter: (p) => (p.value > 0 ? fmtNum(p.value) : '')
+          },
+          markLine: { symbol: ['none', 'none'], silent: true, z: 1, data: markLines }
         },
         {
           name: '已录取人数',
           type: 'bar',
-          data: scoreDist.map((d) => d.admitted),
-          itemStyle: { color: '#2359ca', borderRadius: [4, 4, 0, 0] }
+          barMaxWidth: 34,
+          z: 2,
+          data: admittedList,
+          itemStyle: { color: '#2359ca', borderRadius: [4, 4, 0, 0] },
+          label: { show: !narrow, position: 'top', fontSize: 11, color: '#1e3a8a', formatter: (p) => (p.value > 0 ? fmtNum(p.value) : '') }
+        },
+        {
+          name: '未录取人数',
+          type: 'bar',
+          barMaxWidth: 34,
+          z: 2,
+          data: unadmittedList,
+          itemStyle: { color: '#d97706', borderRadius: [4, 4, 0, 0] },
+          label: { show: !narrow, position: 'top', fontSize: 11, color: '#b45309', formatter: (p) => (p.value > 0 ? fmtNum(p.value) : '') }
+        },
+        {
+          name: '录取率(%)',
+          type: 'line',
+          yAxisIndex: 1,
+          z: 4,
+          data: rates,
+          symbol: 'circle',
+          symbolSize: narrow ? 6 : 8,
+          lineStyle: { color: '#047857', width: 2.5 },
+          itemStyle: { color: '#047857' },
+          label: {
+            show: !narrow,
+            position: 'top',
+            distance: 8,
+            fontSize: 11,
+            fontWeight: 600,
+            color: '#047857',
+            backgroundColor: 'rgba(255,255,255,0.92)',
+            borderRadius: 3,
+            padding: [1, 4],
+            formatter: '{c}%'
+          }
         }
       ]
-    })
+    }, true)
   }
+
   if (batchChartRef.value) {
     if (!batchChart) batchChart = echarts.init(batchChartRef.value)
+    const narrow = (batchChartRef.value.clientWidth || window.innerWidth) < 680
+    lastBatchNarrow = narrow
+    const initialList = batchSum.map((b) => Number(b.initial ?? b.effective ?? 0))
+    const inList = batchSum.map((b) => Number(b.transferred_in ?? 0))
+    const effectiveList = batchSum.map((b) => Number(b.effective ?? 0))
+    const admittedList = batchSum.map((b) => Number(b.admitted ?? 0))
+    const outList = batchSum.map((b) => Number(b.transferred_out ?? 0))
+    const remainList = batchSum.map((b) => Number(b.remain ?? 0))
+    const rateList = batchSum.map((b) => Number(b.rate ?? 0))
+    const showZero = (p) => fmtNum(p.value)
+    const hideZero = (p) => (p.value > 0 ? fmtNum(p.value) : '')
+
     batchChart.setOption({
-      tooltip: { trigger: 'axis' },
-      legend: { data: ['有效名额', '已录取', '完成率(%)'], top: 0 },
-      grid: { left: 44, right: 48, top: 48, bottom: 32 },
-      xAxis: { type: 'category', data: batchSum.map((b) => b.name) },
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        formatter: (params) => {
+          const idx = params?.[0]?.dataIndex ?? 0
+          const row = batchSum[idx]
+          if (!row) return ''
+          const last = row.last_admitted
+          const lastText = last
+            ? `${last.candidate_name}（${last.score}分 · 志愿${last.vol_seq} · 同分序${last.tie_seq}）`
+            : '无'
+          return [
+            `<strong>${batchShortName(row.batch)}</strong>`,
+            `初始名额：${fmtNum(initialList[idx])}`,
+            `结转转入：${fmtNum(inList[idx])}`,
+            `有效名额：${fmtNum(effectiveList[idx])}`,
+            `已录取：${fmtNum(admittedList[idx])}`,
+            `结转转出：${fmtNum(outList[idx])}`,
+            `剩余名额：${fmtNum(remainList[idx])}`,
+            `计划完成率：${rateList[idx]}%`,
+            `最低录取分：${row.min_score ?? '无'}`,
+            `末位考生：${lastText}`
+          ].join('<br/>')
+        }
+      },
+      legend: {
+        data: ['初始名额', '结转转入', '有效名额', '已录取', '结转转出', '剩余名额', '完成率(%)'],
+        top: 0,
+        itemWidth: narrow ? 12 : 20,
+        itemHeight: narrow ? 8 : 12,
+        itemGap: narrow ? 8 : 14,
+        textStyle: { fontSize: narrow ? 11 : 12 }
+      },
+      grid: { left: narrow ? 48 : 76, right: narrow ? 44 : 58, top: narrow ? 112 : 76, bottom: narrow ? 52 : 58 },
+      xAxis: {
+        type: 'category',
+        data: batchSum.map((b) => {
+          const minText = b.min_score != null ? `最低 ${b.min_score}` : '无录取'
+          return narrow ? `第${b.batch}批\n${minText}` : `${batchShortName(b.batch)}\n最低分 ${b.min_score ?? '无'}`
+        }),
+        axisLabel: { fontSize: narrow ? 11 : 12, lineHeight: narrow ? 15 : 17, interval: 0 }
+      },
       yAxis: [
-        { type: 'value', minInterval: 1, name: '人数', nameGap: 12 },
-        { type: 'value', max: 100, name: '%', nameGap: 12 }
+        {
+          type: 'value',
+          name: narrow ? '名额' : '名额 / 人数',
+          nameGap: narrow ? 16 : 14,
+          minInterval: 1,
+          max: (val) => niceAxisMax(val.max),
+          axisLabel: { fontSize: narrow ? 10 : 12, formatter: (v) => fmtNum(v) }
+        },
+        {
+          type: 'value',
+          name: narrow ? '%' : '完成率(%)',
+          nameGap: narrow ? 16 : 14,
+          min: 0,
+          max: 100,
+          interval: 20,
+          splitLine: { show: false },
+          axisLabel: { fontSize: narrow ? 10 : 12, formatter: '{value}%' }
+        }
       ],
       series: [
-        { name: '有效名额', type: 'bar', data: batchSum.map((b) => b.effective), itemStyle: { color: '#CBD5E1', borderRadius: [4, 4, 0, 0] } },
-        { name: '已录取', type: 'bar', data: batchSum.map((b) => b.admitted), itemStyle: { color: '#2359ca', borderRadius: [4, 4, 0, 0] } },
-        { name: '完成率(%)', type: 'line', yAxisIndex: 1, data: batchSum.map((b) => b.rate), itemStyle: { color: '#D97706' } }
+        {
+          name: '初始名额',
+          type: 'bar',
+          barMaxWidth: 32,
+          barGap: '26%',
+          data: initialList,
+          itemStyle: { color: '#94A3B8', borderRadius: [4, 4, 0, 0] },
+          label: { show: !narrow, position: 'top', fontSize: 11, color: '#475569', formatter: showZero }
+        },
+        {
+          name: '结转转入',
+          type: 'bar',
+          barMaxWidth: 32,
+          barMinHeight: 3,
+          data: barValuesWithHiddenZero(inList),
+          itemStyle: { color: '#0ea5e9', borderRadius: [4, 4, 0, 0] },
+          label: { show: !narrow, position: 'top', fontSize: 11, color: '#0369a1', formatter: hideZero }
+        },
+        {
+          name: '有效名额',
+          type: 'bar',
+          barMaxWidth: 32,
+          data: effectiveList,
+          itemStyle: { color: '#60a5fa', borderRadius: [4, 4, 0, 0] },
+          label: { show: !narrow, position: 'top', fontSize: 11, color: '#1d4ed8', formatter: showZero }
+        },
+        {
+          name: '已录取',
+          type: 'bar',
+          barMaxWidth: 32,
+          data: admittedList,
+          itemStyle: { color: '#2359ca', borderRadius: [4, 4, 0, 0] },
+          label: { show: !narrow, position: 'top', fontSize: 11, color: '#1e3a8a', formatter: showZero }
+        },
+        {
+          name: '结转转出',
+          type: 'bar',
+          barMaxWidth: 32,
+          barMinHeight: 3,
+          data: barValuesWithHiddenZero(outList),
+          itemStyle: { color: '#d97706', borderRadius: [4, 4, 0, 0] },
+          label: { show: !narrow, position: 'top', fontSize: 11, color: '#b45309', formatter: hideZero }
+        },
+        {
+          name: '剩余名额',
+          type: 'bar',
+          barMaxWidth: 32,
+          barMinHeight: 3,
+          data: barValuesWithHiddenZero(remainList),
+          itemStyle: { color: '#dc2626', borderRadius: [4, 4, 0, 0] },
+          label: { show: !narrow, position: 'top', fontSize: 11, color: '#b91c1c', formatter: hideZero }
+        },
+        {
+          name: '完成率(%)',
+          type: 'line',
+          yAxisIndex: 1,
+          z: 4,
+          data: rateList,
+          symbol: 'circle',
+          symbolSize: narrow ? 6 : 8,
+          lineStyle: { color: '#047857', width: 2.5 },
+          itemStyle: { color: '#047857' },
+          label: {
+            show: true,
+            position: 'top',
+            distance: narrow ? 6 : 8,
+            fontSize: narrow ? 10 : 11,
+            fontWeight: 600,
+            color: '#047857',
+            backgroundColor: 'rgba(255,255,255,0.92)',
+            borderRadius: 3,
+            padding: [1, 4],
+            formatter: '{c}%'
+          }
+        }
       ]
-    })
+    }, true)
   }
+  ensureChartObserver()
 }
 
 function clearSearch() {
@@ -1202,10 +1563,14 @@ function selectRecord(run) {
 }
 
 function disposeCharts() {
+  chartResizeObserver?.disconnect()
+  chartResizeObserver = null
   scoreChart?.dispose()
   batchChart?.dispose()
   scoreChart = null
   batchChart = null
+  lastScoreNarrow = null
+  lastBatchNarrow = null
 }
 
 async function initPage() {
@@ -1246,6 +1611,8 @@ async function initPage() {
   planOptionList.value = []
   planLastAdmittedMap.value = {}
   loadedTabs.value = new Set()
+  scoreDistributionRows.value = []
+  batchSummaryRows.value = []
   loadError.value = ''
   try {
     await appStore.refreshRuns()
@@ -1288,13 +1655,15 @@ async function initPage() {
     if (request !== pageRequest) return
     runRuleParams.value = stats.rule_params || record.rule_params
     overview.value = stats.overview
+    scoreDistributionRows.value = stats.score_distribution || []
+    batchSummaryRows.value = stats.batch_summary || []
     examples.value = candidateRows.value.slice().sort((a, b) => Number(a.admitted) - Number(b.admitted)).slice(0, 3)
     if (activeView.value === 'candidates') ensureCandidateTabOptions()
     ready.value = true
     loading.value = false
     await nextTick()
     if (request !== pageRequest) return
-    renderCharts(stats.score_distribution || [], stats.batch_summary || [], runRuleParams.value)
+    renderCharts(scoreDistributionRows.value, batchSummaryRows.value, runRuleParams.value)
     await loadTrace()
   } catch (err) {
     if (request !== pageRequest) return
@@ -1521,8 +1890,15 @@ onBeforeUnmount(() => {
 
 .charts-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
+}
+
+.chart-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
 }
 
 .rule-meta {
@@ -1532,7 +1908,42 @@ onBeforeUnmount(() => {
 
 .chart-canvas {
   width: 100%;
-  height: 295px;
+  height: 420px;
+}
+
+.batch-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.batch-strip-item {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.batch-strip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--color-text-primary);
+}
+
+.batch-strip-line,
+.batch-strip-last {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
 }
 
 .filter-inline {
@@ -1589,6 +2000,12 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
+@media (max-width: 960px) {
+  .batch-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 800px) {
   .lookup {
     grid-template-columns: minmax(0, 1fr);
@@ -1603,6 +2020,9 @@ onBeforeUnmount(() => {
   }
   .kpi-value {
     font-size: 1.5rem;
+  }
+  .chart-canvas {
+    height: 360px;
   }
   .pagination-row :deep(.el-pagination) {
     flex-wrap: wrap;
@@ -1632,7 +2052,10 @@ onBeforeUnmount(() => {
     width: 100%;
   }
   .chart-canvas {
-    height: 260px;
+    height: 320px;
+  }
+  .batch-strip {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

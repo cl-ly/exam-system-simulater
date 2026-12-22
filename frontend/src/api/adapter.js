@@ -367,9 +367,15 @@ export function normalizeStats(data) {
     : (data.by_batch || []).map((b) => ({
         batch: b.batch,
         name: `第${b.batch}批`,
+        initial: b.initial_quota ?? b.effective_quota ?? 0,
+        transferred_in: b.transferred_in ?? 0,
+        transferred_out: b.transferred_out ?? 0,
         effective: b.effective_quota,
         admitted: b.admitted_count,
-        rate: toPercent(b.completion_rate)
+        remain: b.remaining_quota ?? 0,
+        rate: toPercent(b.completion_rate),
+        min_score: toNullableScore(b.min_score),
+        last_admitted: normalizeLastAdmitted(b.last_admitted)
       }))
 
   return {

@@ -968,14 +968,36 @@ async function handleRequest(config) {
 
     const batchSummary = [1, 2, 3, 4].map((b) => {
       const bps = planStats.filter((p) => p.batch === b)
+      const initial = bps.reduce((s, p) => s + (p.initial ?? 0), 0)
+      const transferredIn = bps.reduce((s, p) => s + (p.transferred_in ?? 0), 0)
+      const transferredOut = bps.reduce((s, p) => s + (p.transferred_out ?? 0), 0)
       const eff = bps.reduce((s, p) => s + p.effective, 0)
       const adm = bps.reduce((s, p) => s + p.admitted, 0)
+      const remain = bps.reduce((s, p) => s + (p.remain ?? 0), 0)
+      const scores = bps.map((p) => p.min_score).filter((v) => v !== null && v !== undefined)
+      const lastAdm = run._sim.admissions
+        .filter((a) => a.batch === b)
+        .sort((x, y) => y.admit_order - x.admit_order)[0]
       return {
         batch: b,
         name: `第${b}批`,
+        initial,
+        transferred_in: transferredIn,
+        transferred_out: transferredOut,
         effective: eff,
         admitted: adm,
-        rate: eff ? Number(((adm / eff) * 100).toFixed(1)) : 0
+        remain,
+        rate: eff ? Number(((adm / eff) * 100).toFixed(1)) : 0,
+        min_score: scores.length ? Math.min(...scores) : null,
+        last_admitted: lastAdm
+          ? {
+              candidate_id: lastAdm.candidate_id,
+              candidate_name: run._sim.candMap[lastAdm.candidate_id]?.name,
+              score: lastAdm.score,
+              vol_seq: lastAdm.vol_seq,
+              tie_seq: lastAdm.tie_seq
+            }
+          : null
       }
     })
 
