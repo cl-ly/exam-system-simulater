@@ -111,7 +111,19 @@ test('normalizeStats 将比例转百分比并从 by_plan 推导倒挂清单', ()
   assert.equal(stats.overview.completion_rate, 91.7)
   assert.equal(stats.overview.unadmitted_count, 5)
   assert.deepEqual(stats.score_distribution[0], { band: '>=712', min: 712, max: 810, total: 3, admitted: 2 })
-  assert.deepEqual(stats.batch_summary[0], { batch: 1, name: '第1批', effective: 2, admitted: 1, rate: 50 })
+  assert.deepEqual(stats.batch_summary[0], {
+    batch: 1,
+    name: '第1批',
+    initial: 2,
+    transferred_in: 0,
+    transferred_out: 0,
+    effective: 2,
+    admitted: 1,
+    remain: 0,
+    rate: 50,
+    min_score: null,
+    last_admitted: null
+  })
   assert.deepEqual(stats.inversions, [
     { school_name: '广雅示范高中', junior_name: '华侨中学', quota_min_score: 720, unified_min_score: 680, diff: 40 }
   ])
