@@ -88,6 +88,17 @@
               <span v-else>
                 请先修正以下 {{ validateReport.issues.length }} 项数据问题
               </span>
+              <el-button
+                v-if="belowMinIssues.length"
+                size="small"
+                type="primary"
+                plain
+                :loading="syncingLines"
+                :disabled="busy"
+                @click="handleSyncControlLines"
+              >
+                同步这 {{ belowMinIssues.length }} 条至 {{ ruleForm.line_min }}
+              </el-button>
               <router-link v-if="!validateReport.valid" to="/data">修改数据</router-link>
             </div>
             <ul v-if="!validateReport.valid" class="issue-list">
@@ -476,6 +487,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Clock, Document, Operation } from '@element-plus/icons-vue'
 import { api } from '@/api/client'
 import { pickRuleParams } from '@/api/adapter'
@@ -520,10 +532,17 @@ const deltaMarks = { 10: '10', 40: '40', 70: '70', 100: '100' }
 const candidateSamples = ref([])
 const candidateTotal = ref(null)
 const validating = ref(false)
+const syncingLines = ref(false)
 const validateReport = ref(null)
 const running = ref(null)
 const loadingRun = ref(true)
-const busy = computed(() => Boolean(running.value || loadingRun.value || validating.value))
+const busy = computed(() => Boolean(running.value || loadingRun.value || validating.value || syncingLines.value))
+const belowMinIssues = computed(() => {
+  if (!validateReport.value || validateReport.value.valid) return []
+  return (validateReport.value.issues || []).filter((item) =>
+    item.code === 'CONTROL_LINE_BELOW_L' || item.code === 'BELOW_MIN'
+  )
+})
 const loadError = ref('')
 const activeRun = ref(null)
 const chainParentId = ref(null)
@@ -844,6 +863,42 @@ async function handleValidate() {
     if (id === requestId) loadError.value = err.message || '数据检查失败'
   } finally {
     if (id === requestId) validating.value = false
+  }
+}
+
+async function handleSyncControlLines() {
+  if (busy.value || !belowMinIssues.value.length) return
+  const target = ruleForm.value.line_min
+  const count = belowMinIssues.value.length
+  const id = requestId
+  try {
+    await ElMessageBox.confirm(
+      `将 ${count} 条低于 ${target} 的计划控制线调整至 ${target}，高于 ${target} 的保持不变。`,
+      '同步计划控制线',
+      { confirmButtonText: '同步并复检', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  if (id !== requestId || ruleForm.value.line_min !== target) return
+  loadError.value = ''
+  syncingLines.value = true
+  try {
+    const res = await api.updatePlanControlLine({
+      year: 2026,
+      control_line: target,
+      mode: 'RAISE_ONLY'
+    })
+    if (id !== requestId) return
+    ElMessage.success(`已更新 ${res.updated} 条计划控制线`)
+    const report = await api.validateRun({ year: 2026, rule_params: currentRules() })
+    if (id === requestId && ruleForm.value.line_min === target) {
+      validateReport.value = report
+    }
+  } catch (err) {
+    if (id === requestId) loadError.value = err.message || '同步计划控制线失败'
+  } finally {
+    if (id === requestId) syncingLines.value = false
   }
 }
 
@@ -1510,12 +1565,15 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  flex-wrap: wrap;
   font-weight: 600;
 }
 
 .issue-list {
   margin: var(--space-2) 0 0;
   padding-inline-start: 20px;
+  max-height: 220px;
+  overflow-y: auto;
 }
 
 .run-meta-head {

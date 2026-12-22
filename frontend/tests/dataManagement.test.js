@@ -114,3 +114,62 @@ test('Mock 名额分配支持分页筛选且第二批计划汇总 allocated_quot
     globalThis.sessionStorage = prevStorage
   }
 })
+
+test('Mock 批量设置计划控制线支持 RAISE_ONLY、按批覆盖与校验联动', async () => {
+  const prevStorage = globalThis.sessionStorage
+  globalThis.sessionStorage = {
+    getItem: () => 'true',
+    setItem: () => {}
+  }
+  try {
+    const { mockRequest } = await import('../src/api/mock.js')
+    const before = await mockRequest({ method: 'GET', url: '/plans', params: { page: 1, page_size: 50 } })
+    const b1 = before.items.find((p) => p.batch === 1)
+    assert.ok(b1)
+    await mockRequest({
+      method: 'PUT',
+      url: `/plans/${b1.id}`,
+      data: { control_line: 660 }
+    })
+
+    const bad = () => mockRequest({ method: 'PUT', url: '/plans/control-line', data: { control_line: 811 } })
+    await assert.rejects(bad, /0 至 810/)
+
+    const failReport = await mockRequest({
+      method: 'POST',
+      url: '/runs/validate',
+      data: { year: 2026, rule_params: { line_min: 550, line_g1: 712, line_delta: 40, control_line_op: '>=', g1_mode: 'MANUAL' } }
+    })
+    assert.equal(failReport.valid, false)
+    assert.ok(failReport.issues.some((i) => i.code === 'BELOW_MIN'))
+
+    const raised = await mockRequest({
+      method: 'PUT',
+      url: '/plans/control-line',
+      data: { year: 2026, control_line: 550, mode: 'RAISE_ONLY' }
+    })
+    assert.ok(raised.updated >= 1)
+    const afterRaise = await mockRequest({ method: 'GET', url: '/plans', params: { page: 1, page_size: 50 } })
+    assert.equal(afterRaise.items.find((p) => p.id === b1.id).control_line, 660)
+    assert.ok(afterRaise.items.every((p) => p.control_line == null || p.control_line >= 550))
+
+    const passReport = await mockRequest({
+      method: 'POST',
+      url: '/runs/validate',
+      data: { year: 2026, rule_params: { line_min: 550, line_g1: 712, line_delta: 40, control_line_op: '>=', g1_mode: 'MANUAL' } }
+    })
+    assert.equal(passReport.valid, true)
+
+    const setB4 = await mockRequest({
+      method: 'PUT',
+      url: '/plans/control-line',
+      data: { year: 2026, batch: 4, control_line: 500, mode: 'SET_ALL' }
+    })
+    assert.ok(setB4.updated >= 1)
+    const afterB4 = await mockRequest({ method: 'GET', url: '/plans', params: { page: 1, page_size: 50 } })
+    assert.ok(afterB4.items.filter((p) => p.batch === 4).every((p) => p.control_line === 500))
+    assert.equal(afterB4.items.find((p) => p.id === b1.id).control_line, 660)
+  } finally {
+    globalThis.sessionStorage = prevStorage
+  }
+})

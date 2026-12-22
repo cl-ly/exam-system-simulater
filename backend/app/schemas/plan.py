@@ -49,6 +49,20 @@ class PlanUpdate(PlanCategoryInput, UpdatePayload):
     control_line: int | None = Field(default=None, ge=0)
 
 
+class PlanBatchControlLine(BaseModel):
+    year: int = Field(default=2026, ge=2000, le=2100)
+    control_line: int = Field(ge=0)
+    batch: Literal[1, 2, 3, 4] | None = None
+    mode: Literal["RAISE_ONLY", "SET_ALL"] = "RAISE_ONLY"
+
+
+class PlanBatchControlLineOut(BaseModel):
+    updated: int
+    control_line: int
+    batch: int | None = None
+    mode: Literal["RAISE_ONLY", "SET_ALL"]
+
+
 class PlanOut(BaseModel):
     @field_serializer('category', when_used='json')
     def public_category(self, value: str) -> str:
