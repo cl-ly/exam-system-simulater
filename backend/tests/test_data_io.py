@@ -336,6 +336,88 @@ def test_generate_large_seat_ratio_and_junior_coverage() -> None:
     assert len(large.candidates[-1]["exam_no"]) == 10
 
 
+def test_generate_population_distribution_is_realistic() -> None:
+    """中规模生成应呈现近似正态分数分布与分层滑档，而非均匀满分。"""
+    from app.engine.runner import run_full
+
+    medium = generate("medium", 2026, 2026)
+    cat_map = {"SELF_ENROLL": "SELF", "QUOTA": "QUOTA_POOL", "UNIFIED": "UNIFIED"}
+    snap = {
+        "schools": [
+            {
+                "id": s["id"], "code": s["code"], "name": s["name"],
+                "type": s["school_type"], "unified_batch": s["unified_batch"],
+                "self_recruit_flag": s["self_recruit_flag"],
+            }
+            for s in medium.schools
+        ],
+        "candidates": [
+            {
+                "id": c["id"], "year": c["year"], "exam_no": c["exam_no"],
+                "name": c["name"], "junior_id": c["junior_id"],
+                "total_score": c["total_score"], "tie_seq": c["tie_rank"],
+            }
+            for c in medium.candidates
+        ],
+        "plans": [
+            {
+                "id": p["id"], "year": p["year"], "school_id": p["school_id"],
+                "batch": p["batch"], "category": cat_map[p["category"]],
+                "initial_quota": p["initial_quota"], "control_line": p["control_line"],
+            }
+            for p in medium.plans
+        ],
+        "quota_allocations": [
+            {
+                "id": a["id"], "year": medium.year, "plan_id": a["plan_id"],
+                "school_id": a["school_id"], "junior_id": a["junior_id"],
+                "initial_quota": a["initial_quota"],
+            }
+            for a in medium.quota_allocations
+        ],
+        "qualifications": [
+            {
+                "id": q["id"], "year": q["year"], "candidate_id": q["candidate_id"],
+                "school_id": q["school_id"], "status": "PASS" if q["qualified"] else "FAIL",
+                "rank": q["assess_rank"],
+            }
+            for q in medium.qualifications
+        ],
+        "volunteers": [
+            {
+                "id": v["id"], "year": v["year"], "candidate_id": v["candidate_id"],
+                "batch": v["batch"], "seq": v["vol_order"],
+                "target_school_id": v["target_school_id"],
+            }
+            for v in medium.volunteers
+        ],
+    }
+    res = run_full(snap, {"line_min": 492, "line_g1": 712, "line_delta": 40, "control_line_op": ">=", "g1_mode": "MANUAL"})
+    assert all(res["invariants"].values())
+
+    adm_ids = {a["candidate_id"] for a in res["admissions"]}
+    total_n = len(medium.candidates)
+    g1_cnt = sum(1 for c in medium.candidates if c["total_score"] >= 712)
+    mid_cnt = sum(1 for c in medium.candidates if 552 <= c["total_score"] <= 631)
+    low_cnt = sum(1 for c in medium.candidates if c["total_score"] < 492)
+    assert 0.05 <= g1_cnt / total_n <= 0.15
+    assert mid_cnt > g1_cnt * 2
+    assert 0.05 <= low_cnt / total_n <= 0.20
+
+    above_bands = [(712, 810), (672, 711), (632, 671), (592, 631), (552, 591), (512, 551), (492, 511)]
+    slipped_bands = 0
+    rates = []
+    for lo, hi in above_bands:
+        inb = [c for c in medium.candidates if lo <= c["total_score"] <= hi]
+        adm = sum(1 for c in inb if c["id"] in adm_ids)
+        if adm < len(inb):
+            slipped_bands += 1
+        rates.append(adm / len(inb) if inb else 0.0)
+    assert slipped_bands >= 4
+    assert rates[0] > rates[-1]
+    assert all(c["id"] not in adm_ids for c in medium.candidates if c["total_score"] < 492)
+
+
 # ---- 群聊 Issue（成员 4）三项修复的回归测试 ----
 
 def test_generate_is_year_scoped_and_preserves_other_years(db_session) -> None:
