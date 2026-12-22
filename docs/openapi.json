@@ -1001,6 +1001,47 @@
         }
       }
     },
+    "/api/plans/control-line": {
+      "put": {
+        "tags": [
+          "plans"
+        ],
+        "summary": "批量更新计划控制线",
+        "operationId": "batch_update_plan_control_line_api_plans_control_line_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanBatchControlLine"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanBatchControlLineOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/quota-allocations": {
       "get": {
         "tags": [
@@ -7470,6 +7511,91 @@
           "page_size"
         ],
         "title": "PaginatedResponse[dict[str, Any]]"
+      },
+      "PlanBatchControlLine": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Year",
+            "default": 2026
+          },
+          "control_line": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Control Line"
+          },
+          "batch": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "RAISE_ONLY",
+              "SET_ALL"
+            ],
+            "title": "Mode",
+            "default": "RAISE_ONLY"
+          }
+        },
+        "type": "object",
+        "required": [
+          "control_line"
+        ],
+        "title": "PlanBatchControlLine"
+      },
+      "PlanBatchControlLineOut": {
+        "properties": {
+          "updated": {
+            "type": "integer",
+            "title": "Updated"
+          },
+          "control_line": {
+            "type": "integer",
+            "title": "Control Line"
+          },
+          "batch": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "RAISE_ONLY",
+              "SET_ALL"
+            ],
+            "title": "Mode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "updated",
+          "control_line",
+          "mode"
+        ],
+        "title": "PlanBatchControlLineOut"
       },
       "PlanCreate": {
         "properties": {

@@ -4,7 +4,14 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_app_settings, get_db
 from app.core.config import Settings
 from app.schemas.common import MessageResponse, PaginatedResponse
-from app.schemas.plan import PlanCategory, PlanCreate, PlanOut, PlanUpdate
+from app.schemas.plan import (
+    PlanBatchControlLine,
+    PlanBatchControlLineOut,
+    PlanCategory,
+    PlanCreate,
+    PlanOut,
+    PlanUpdate,
+)
 from app.services import crud_service
 
 router = APIRouter(prefix="/plans", tags=["plans"])
@@ -43,6 +50,15 @@ def create_plan(
     settings: Settings = Depends(get_app_settings),
 ) -> PlanOut:
     return crud_service.create_plan(db, payload, settings)
+
+
+@router.put("/control-line", response_model=PlanBatchControlLineOut, summary="批量更新计划控制线")
+def batch_update_plan_control_line(
+    payload: PlanBatchControlLine,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+) -> PlanBatchControlLineOut:
+    return crud_service.batch_update_plan_control_line(db, payload, settings)
 
 
 @router.put("/{plan_id}", response_model=PlanOut, summary="更新招生计划")

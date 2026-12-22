@@ -826,6 +826,33 @@ async function handleRequest(config) {
   const params = config.params || {}
   const data = config.data
 
+  if (url === '/plans/control-line' && method === 'PUT') {
+    const target = data?.control_line
+    const batch = data?.batch ?? null
+    const mode = data?.mode || 'RAISE_ONLY'
+    if (!Number.isInteger(target) || target < 0 || target > 810) {
+      fail('control_line', 'INVALID_CONTROL_LINE', '计划控制线应为 0 至 810 的整数')
+    }
+    if (batch !== null && (!Number.isInteger(batch) || batch < 1 || batch > 4)) {
+      fail('batch', 'INVALID_BATCH', '批次应为 1 至 4 的整数')
+    }
+    if (!['RAISE_ONLY', 'SET_ALL'].includes(mode)) {
+      fail('mode', 'INVALID_MODE', '更新方式无效')
+    }
+    const year = data?.year ?? 2026
+    let updated = 0
+    db.plans = db.plans.map((p) => {
+      if ((p.year ?? 2026) !== year || (batch !== null && p.batch !== batch)) return p
+      const shouldUpdate = mode === 'RAISE_ONLY'
+        ? p.control_line != null && p.control_line < target
+        : p.control_line !== target
+      if (!shouldUpdate) return p
+      updated++
+      return { ...p, control_line: target }
+    })
+    return { updated, control_line: target, batch, mode }
+  }
+
   const entityMatch = url.match(/^\/(schools|candidates|plans|quota-allocations|qualifications|volunteers)(?:\/(\d+))?$/)
   if (entityMatch) {
     const keyMap = {

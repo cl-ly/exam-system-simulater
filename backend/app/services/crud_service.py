@@ -1,13 +1,16 @@
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.models import Candidate, Plan, Qualification, QuotaAllocation, School, Volunteer
+from app.models.base import utcnow
 from app.schemas.candidate import CandidateCreate, CandidateOut, CandidateUpdate
 from app.schemas.common import PaginatedResponse
 from app.schemas.plan import (
     BATCH_CATEGORY_MAP,
+    PlanBatchControlLine,
+    PlanBatchControlLineOut,
     PlanCreate,
     PlanOut,
     PlanUpdate,
@@ -395,6 +398,32 @@ def delete_plan(db: Session, plan_id: int) -> None:
         raise NotFoundError(f"招生计划 {plan_id} 不存在")
     db.delete(obj)
     _commit_or_conflict(db, f"招生计划 {plan_id} 已被历史运行引用，无法删除")
+
+
+def batch_update_plan_control_line(
+    db: Session, data: PlanBatchControlLine, settings: Settings
+) -> PlanBatchControlLineOut:
+    if data.control_line > settings.max_total_score:
+        raise DomainValidationError(f"计划控制线超过总分上限 {settings.max_total_score}")
+
+    conds = [Plan.year == data.year]
+    if data.batch is not None:
+        conds.append(Plan.batch == data.batch)
+    if data.mode == "RAISE_ONLY":
+        conds.extend([Plan.control_line.is_not(None), Plan.control_line < data.control_line])
+    else:
+        conds.append(or_(Plan.control_line.is_(None), Plan.control_line != data.control_line))
+
+    res = db.execute(
+        update(Plan).where(*conds).values(control_line=data.control_line, updated_at=utcnow())
+    )
+    _commit_or_conflict(db, "批量更新计划控制线失败")
+    return PlanBatchControlLineOut(
+        updated=int(res.rowcount or 0),
+        control_line=data.control_line,
+        batch=data.batch,
+        mode=data.mode,
+    )
 
 
 # ---------- QuotaAllocation ----------

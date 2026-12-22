@@ -93,6 +93,7 @@ export const api = {
   createEntity: (entity, data) => request({ method: 'POST', url: `/${entity}`, data }),
   updateEntity: (entity, id, data) => request({ method: 'PUT', url: `/${entity}/${id}`, data }),
   deleteEntity: (entity, id) => request({ method: 'DELETE', url: `/${entity}/${id}` }),
+  updatePlanControlLine: (data) => request({ method: 'PUT', url: '/plans/control-line', data }),
 
   downloadTemplate: (entity, format = 'xlsx') =>
     request({ method: 'GET', url: `/data/template/${entity}`, params: { format }, responseType: 'blob' }),

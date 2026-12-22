@@ -124,3 +124,76 @@ def test_crud_full_lifecycle_and_constraints(client: TestClient) -> None:
     )
     assert replaced.status_code == 200
     assert [v["target_school_id"] for v in replaced.json()] == [h2["id"], h1["id"]]
+
+
+def test_batch_update_plan_control_line(client: TestClient) -> None:
+    h1 = client.post(
+        "/api/schools",
+        json={"code": "BH1", "name": "批次示范", "school_type": "HIGH", "unified_batch": 3},
+    ).json()
+    h2 = client.post(
+        "/api/schools",
+        json={"code": "BH2", "name": "批次普通", "school_type": "HIGH", "unified_batch": 4},
+    ).json()
+    p1 = client.post(
+        "/api/plans",
+        json={"year": 2026, "school_id": h1["id"], "batch": 1, "initial_quota": 5, "control_line": 650},
+    ).json()
+    p2 = client.post(
+        "/api/plans",
+        json={"year": 2026, "school_id": h1["id"], "batch": 2, "initial_quota": 5, "control_line": 492},
+    ).json()
+    p3 = client.post(
+        "/api/plans",
+        json={"year": 2026, "school_id": h1["id"], "batch": 3, "initial_quota": 10, "control_line": None},
+    ).json()
+    p4 = client.post(
+        "/api/plans",
+        json={"year": 2026, "school_id": h2["id"], "batch": 4, "initial_quota": 10, "control_line": 492},
+    ).json()
+    other_year = client.post(
+        "/api/plans",
+        json={"year": 2025, "school_id": h2["id"], "batch": 4, "initial_quota": 10, "control_line": 400},
+    ).json()
+
+    bad = client.put("/api/plans/control-line", json={"year": 2026, "control_line": 811})
+    assert bad.status_code == 422
+
+    # RAISE_ONLY keeps NULL and higher lines untouched.
+    raised = client.put(
+        "/api/plans/control-line",
+        json={"year": 2026, "control_line": 550, "mode": "RAISE_ONLY"},
+    )
+    assert raised.status_code == 200
+    assert raised.json() == {"updated": 2, "control_line": 550, "batch": None, "mode": "RAISE_ONLY"}
+    assert client.get(f"/api/plans/{p1['id']}").json()["control_line"] == 650
+    assert client.get(f"/api/plans/{p2['id']}").json()["control_line"] == 550
+    assert client.get(f"/api/plans/{p3['id']}").json()["control_line"] is None
+    assert client.get(f"/api/plans/{p4['id']}").json()["control_line"] == 550
+    assert client.get(f"/api/plans/{other_year['id']}").json()["control_line"] == 400
+
+    again = client.put(
+        "/api/plans/control-line",
+        json={"year": 2026, "control_line": 550, "mode": "RAISE_ONLY"},
+    )
+    assert again.status_code == 200
+    assert again.json()["updated"] == 0
+
+    # Batch filter + SET_ALL updates matching batch only (including NULL / higher).
+    b4 = client.put(
+        "/api/plans/control-line",
+        json={"year": 2026, "batch": 4, "control_line": 500, "mode": "SET_ALL"},
+    )
+    assert b4.status_code == 200
+    assert b4.json()["updated"] == 1
+    assert client.get(f"/api/plans/{p4['id']}").json()["control_line"] == 500
+    assert client.get(f"/api/plans/{p2['id']}").json()["control_line"] == 550
+
+    all_set = client.put(
+        "/api/plans/control-line",
+        json={"year": 2026, "control_line": 520, "mode": "SET_ALL"},
+    )
+    assert all_set.status_code == 200
+    assert all_set.json()["updated"] == 4
+    assert [client.get(f"/api/plans/{p['id']}").json()["control_line"] for p in (p1, p2, p3, p4)] == [520] * 4
+    assert client.get(f"/api/plans/{other_year['id']}").json()["control_line"] == 400

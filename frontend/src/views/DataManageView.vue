@@ -77,6 +77,9 @@
         </el-tabs>
 
         <div class="filter-bar">
+          <el-button v-if="activeTab === 'plans'" @click="openBatchLineDialog">
+            批量设置控制线
+          </el-button>
           <el-input
             v-model="keyword"
             placeholder="输入关键字筛选"
@@ -545,6 +548,37 @@
         <el-button type="primary" :loading="generating" @click="submitGenerate">检查并生成</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog
+      v-model="batchLineVisible"
+      title="批量设置控制线"
+      width="440px"
+      :show-close="!savingBatchLine"
+      :close-on-click-modal="!savingBatchLine"
+      :close-on-press-escape="!savingBatchLine"
+    >
+      <el-form :model="batchLineForm" label-width="96px" :disabled="savingBatchLine">
+        <el-form-item label="作用范围">
+          <el-select v-model="batchLineForm.batch" style="width: 100%">
+            <el-option label="全部批次" value="ALL" />
+            <el-option v-for="b in BATCH_OPTIONS" :key="b.value" :label="b.label" :value="b.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="更新方式">
+          <el-radio-group v-model="batchLineForm.mode">
+            <el-radio value="RAISE_ONLY">仅抬高低于目标值的计划</el-radio>
+            <el-radio value="SET_ALL">统一覆盖为目标值</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="目标控制线">
+          <el-input-number v-model="batchLineForm.control_line" :min="0" :max="810" :step="1" :precision="0" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button :disabled="savingBatchLine" @click="batchLineVisible = false">取消</el-button>
+        <el-button type="primary" :loading="savingBatchLine" @click="submitBatchLine">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -626,6 +660,10 @@ const errorSummaryRef = ref(null)
 const genVisible = ref(false)
 const generating = ref(false)
 const genForm = ref({ scale: 'small', seed: 2026 })
+
+const batchLineVisible = ref(false)
+const savingBatchLine = ref(false)
+const batchLineForm = ref({ batch: 'ALL', mode: 'RAISE_ONLY', control_line: 492 })
 
 watch(() => genForm.value.scale, (scale) => {
   if (appStore.mockMode && scale === 'small') genForm.value.seed = 2026
@@ -980,6 +1018,35 @@ async function openEdit(row) {
   formRef.value?.clearValidate()
 }
 
+function openBatchLineDialog() {
+  batchLineForm.value = { batch: 'ALL', mode: 'RAISE_ONLY', control_line: 492 }
+  batchLineVisible.value = true
+}
+
+async function submitBatchLine() {
+  const target = batchLineForm.value.control_line
+  if (!Number.isInteger(target) || target < 0 || target > 810) {
+    ElMessage.warning('请输入 0 至 810 的整数')
+    return
+  }
+  savingBatchLine.value = true
+  try {
+    const res = await api.updatePlanControlLine({
+      year: 2026,
+      control_line: target,
+      batch: batchLineForm.value.batch === 'ALL' ? null : Number(batchLineForm.value.batch),
+      mode: batchLineForm.value.mode
+    })
+    ElMessage.success(`已更新 ${res.updated} 条计划控制线`)
+    batchLineVisible.value = false
+    await loadTable(true)
+  } catch {
+    return
+  } finally {
+    savingBatchLine.value = false
+  }
+}
+
 async function submitForm() {
   if (!formRef.value) return
   try {
@@ -1203,6 +1270,7 @@ watch(
   () => {
     formVisible.value = false
     quotaDialogVisible.value = false
+    batchLineVisible.value = false
     genVisible.value = false
     templateFormat.value = appStore.mockMode ? 'csv' : 'xlsx'
     genForm.value.scale = 'small'
@@ -1264,6 +1332,7 @@ onMounted(loadTable)
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  flex-wrap: wrap;
 }
 
 .table-wrap {
