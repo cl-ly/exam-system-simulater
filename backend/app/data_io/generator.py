@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -24,6 +25,36 @@ class LCG:
     def draw(self, limit: int) -> int:
         self.state = (self.state * 1664525 + 1013904223) & 0xFFFFFFFF
         return int((self.state / 4294967296) * limit)
+
+    def uniform(self) -> float:
+        self.state = (self.state * 1664525 + 1013904223) & 0xFFFFFFFF
+        return self.state / 4294967296
+
+    def normal(self, mean: float, std: float) -> float:
+        u1 = max(self.uniform(), 1e-12)
+        u2 = self.uniform()
+        return mean + std * math.sqrt(-2.0 * math.log(u1)) * math.cos(2.0 * math.pi * u2)
+
+
+def _pick_school_idx(rng: LCG, size: int, center: float, spread: float) -> int:
+    return max(0, min(size - 1, int(round(center + rng.normal(0.0, spread)))))
+
+
+def _tier_probs(score: int) -> tuple[float, float]:
+    """返回 (激进冲高概率, 第四批保底填报概率)。"""
+    if score >= 712:
+        return (0.04, 0.25)
+    if score >= 672:
+        return (0.08, 0.35)
+    if score >= 632:
+        return (0.13, 0.45)
+    if score >= 592:
+        return (0.18, 0.58)
+    if score >= 552:
+        return (0.24, 0.68)
+    if score >= 512:
+        return (0.30, 0.74)
+    return (0.38, 0.78)
 
 
 @dataclass
@@ -222,9 +253,10 @@ def generate_population(
 
     third: list[int] = []
     fourth: list[int] = []
+    n_third_plan = max(1, int(n_high * 0.8))
     for i in range(1, n_high + 1):
         sid = nid()
-        batch = 3 if i <= max(1, int(n_high * 0.8)) else 4
+        batch = 3 if i <= n_third_plan else 4
         school_total = per_school + (1 if i <= remainder_seats else 0)
         schools.append(
             _school(
@@ -242,7 +274,9 @@ def generate_population(
             split = split_total_quota(
                 school_total, unified_batch=3, self_recruit=True, quota_enabled=True
             )
-            plans.append(_plan(nid(), year, sid, 1, "SELF_ENROLL", split["self"]))
+            pos_ratio = (len(third) - 1) / max(1, n_third_plan - 1)
+            self_line = 672 if pos_ratio < 0.25 else (632 if pos_ratio < 0.75 else 592)
+            plans.append(_plan(nid(), year, sid, 1, "SELF_ENROLL", split["self"], self_line))
             p_pool = nid()
             plans.append(_plan(p_pool, year, sid, 2, "QUOTA", split["quota"]))
             base_q = split["quota"] // n_junior
@@ -269,33 +303,49 @@ def generate_population(
         schools.append(_school(sid, f"H{n_high + 1}", "模拟第四批高中", "HIGH", 4, "REGULAR", False))
         plans.append(_plan(nid(), year, sid, 4, "UNIFIED", per_school))
 
+    j_offsets = [rng.normal(0.0, 20.0) for _ in range(n_junior)]
     score_tie: dict[int, int] = {}
     qual_rank: dict[int, int] = {}
+    n3, n4 = len(third), len(fourth)
+
+    raw_cands: list[tuple[int, int, int]] = []
     for i in range(1, n_cand + 1):
         cid = nid()
-        score = 450 + rng.draw(361)
+        j_idx = rng.draw(n_junior)
+        score = max(320, min(810, int(round(rng.normal(598.0 + j_offsets[j_idx], 85.0)))))
         tie = score_tie.get(score, 0) + 1
         score_tie[score] = tie
+        raw_cands.append((cid, score, tie))
         candidates.append({
             "id": cid,
             "year": year,
             "exam_no": f"{year}{i:06d}",
             "name": f"模拟考生{i}",
-            "junior_id": juniors[rng.draw(len(juniors))],
+            "junior_id": juniors[j_idx],
             "total_score": score,
             "tie_rank": tie,
         })
 
-        start = rng.draw(len(third))
-        primary = third[start]
-        if rng.draw(10) == 0:
-            rank = qual_rank.get(primary, 0) + 1
-            qual_rank[primary] = rank
+    eligible_order = sorted((r for r in raw_cands if r[1] >= 492), key=lambda r: (-r[1], r[2]))
+    denom = max(1, len(eligible_order) - 1)
+    rank_map = {r[0]: pos / denom for pos, r in enumerate(eligible_order)}
+
+    for cid, score, _tie in raw_cands:
+        q_pos = rank_map.get(cid, 1.0)
+        center3 = min(n3 - 1, (q_pos / 0.85) * (n3 - 1))
+        bold_prob, b4_prob = _tier_probs(score)
+        is_bold = rng.uniform() < bold_prob
+
+        q_prob = 0.24 if score >= 672 else (0.12 if score >= 600 else 0.03)
+        if rng.uniform() < q_prob:
+            b1_s = third[_pick_school_idx(rng, n3, max(0.0, center3 - n3 * 0.05), max(1.0, n3 * 0.06))]
+            rank = qual_rank.get(b1_s, 0) + 1
+            qual_rank[b1_s] = rank
             qualifications.append({
                 "id": nid(),
                 "year": year,
                 "candidate_id": cid,
-                "school_id": primary,
+                "school_id": b1_s,
                 "qualified": True,
                 "assess_rank": rank,
             })
@@ -305,34 +355,67 @@ def generate_population(
                 "candidate_id": cid,
                 "batch": 1,
                 "vol_order": 1,
-                "target_school_id": primary,
+                "target_school_id": b1_s,
             })
+
+        b2_s = third[_pick_school_idx(rng, n3, max(0.0, center3 - n3 * 0.08), max(1.0, n3 * 0.07))]
         volunteers.append({
             "id": nid(),
             "year": year,
             "candidate_id": cid,
             "batch": 2,
             "vol_order": 1,
-            "target_school_id": primary,
+            "target_school_id": b2_s,
         })
-        n_v3 = min(3, len(third))
-        for j in range(n_v3):
-            volunteers.append({
-                "id": nid(),
-                "year": year,
-                "candidate_id": cid,
-                "batch": 3,
-                "vol_order": j + 1,
-                "target_school_id": third[(start + j) % len(third)],
-            })
-        volunteers.append({
-            "id": nid(),
-            "year": year,
-            "candidate_id": cid,
-            "batch": 4,
-            "vol_order": 1,
-            "target_school_id": fourth[rng.draw(len(fourth))],
-        })
+
+        if is_bold:
+            offsets = [
+                (-n3 * 0.24, max(0.8, n3 * 0.04)),
+                (-n3 * 0.18, max(0.8, n3 * 0.04)),
+                (-n3 * 0.12, max(0.8, n3 * 0.04)),
+            ]
+        else:
+            offsets = [
+                (-n3 * 0.07, max(1.0, n3 * 0.05)),
+                (0.0, max(1.0, n3 * 0.06)),
+                (n3 * 0.06, max(1.2, n3 * 0.08)),
+            ]
+        seen3: set[int] = set()
+        seq3 = 0
+        for bias, spread in offsets:
+            for _ in range(12):
+                sid = third[_pick_school_idx(rng, n3, center3 + bias, spread)]
+                if sid not in seen3:
+                    seen3.add(sid)
+                    seq3 += 1
+                    volunteers.append({
+                        "id": nid(),
+                        "year": year,
+                        "candidate_id": cid,
+                        "batch": 3,
+                        "vol_order": seq3,
+                        "target_school_id": sid,
+                    })
+                    break
+
+        if not is_bold and rng.uniform() < b4_prob:
+            b4_center = max(0.0, min(1.0, (q_pos - 0.65) / 0.35)) * (n4 - 1)
+            seen4: set[int] = set()
+            n_v4 = 2 if score < 552 and n4 >= 2 else 1
+            for seq4 in range(1, n_v4 + 1):
+                for _ in range(10):
+                    sid = fourth[_pick_school_idx(rng, n4, b4_center + (seq4 - 1) * n4 * 0.12, max(1.0, n4 * 0.20))]
+                    if sid not in seen4:
+                        seen4.add(sid)
+                        volunteers.append({
+                            "id": nid(),
+                            "year": year,
+                            "candidate_id": cid,
+                            "batch": 4,
+                            "vol_order": seq4,
+                            "target_school_id": sid,
+                        })
+                        break
 
     return GeneratedData(year, schools, candidates, plans, allocations, qualifications, volunteers)
 
