@@ -6,7 +6,7 @@
 
 ### 1. Windows 绿色版（免装环境）
 
-前往 [GitHub Releases](https://github.com/cl-ly/exam-system-simulater/releases/latest) 下载 `gz-admission-sim-win64-v1.0.0.zip`，完整解压后双击 `gz-admission-sim.exe` 即可使用（内置前后端与 SQLite，首次启动自动建库并载入 16 人示例，无需安装 Python / Node.js / Docker）。
+前往 [GitHub Releases](https://github.com/cl-ly/exam-system-simulater/releases/latest) 下载最新的 `gz-admission-sim-win64-*.zip`，完整解压后双击 `gz-admission-sim.exe` 即可使用（内置前后端与 SQLite，首次启动自动建库并载入 16 人示例，无需安装 Python / Node.js / Docker）。
 
 ### 2. 前端演示（Mock 模式）
 
@@ -31,7 +31,7 @@ npm --prefix frontend run dev -- --host 127.0.0.1
 
 ### 3. 真实后端（FastAPI + SQLite）
 
-需要 Python 3.11+。首次启动先执行迁移（当前为 `0003`，共 12 张表）：
+需要 Python 3.11+。直接运行 `uvicorn` 时若为空库会自动执行迁移；也可按以下步骤显式初始化并写入默认 16 人演示集（幂等）：
 
 **Windows PowerShell**
 
@@ -40,7 +40,16 @@ cd backend
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m app.db.seed
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+另开一个终端启动前端并默认连接后端（`VITE_USE_MOCK=false`）：
+
+```powershell
+$env:VITE_USE_MOCK = "false"
+npm --prefix frontend ci
+npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173
 ```
 
 **macOS / Linux**
@@ -50,14 +59,18 @@ cd backend
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-dev.txt
 .venv/bin/python -m alembic upgrade head
+.venv/bin/python -m app.db.seed
 .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-可选写入默认 16 人演示集（幂等）：
+另开一个终端启动前端并默认连接后端：
 
 ```sh
-python scripts/seed_demo.py
+npm --prefix frontend ci
+VITE_USE_MOCK=false npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173
 ```
+
+若在仓库根目录手动执行示例写入，也可运行 `python scripts/seed_demo.py`（默认写入 `backend/data/admission.db`）。
 
 接口文档见 [Swagger UI](http://127.0.0.1:8000/docs)。已实现：
 - 基础数据 6 类实体 CRUD 与运行前体检（`POST /api/runs/validate`）
@@ -72,7 +85,7 @@ python scripts/seed_demo.py
 docker compose up --build -d
 ```
 
-前端 `http://127.0.0.1:8080/` 默认连接真实后端 `8000`。本地也可使用 `scripts/start.ps1` 或 `scripts/start.sh`。详见[部署说明](docs/deploy.md)。
+前端 `http://127.0.0.1:8080/` 默认连接真实后端 `8000`，后端容器启动时会自动执行迁移并在空库载入 16 人演示集。本地一键启动可双击 `start.bat`，或运行 `scripts/start.ps1`、`scripts/start.sh`（自动创建 `backend/.venv`、安装依赖、建库导入示例并以 `VITE_USE_MOCK=false` 启动前端）。详见[部署说明](docs/deploy.md)。
 
 ## 测试与压测
 

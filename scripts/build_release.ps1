@@ -18,6 +18,10 @@ $ZipPath = Join-Path $ReleaseDir "$AppName-win64-$Version.zip"
 Write-Host "[1/4] 构建前端 (VITE_USE_MOCK=false)..."
 Push-Location $FrontendDir
 try {
+    if (-not (Test-Path -LiteralPath "node_modules/vite/package.json")) {
+        npm ci
+        if ($LASTEXITCODE -ne 0) { throw "前端依赖安装失败" }
+    }
     $env:VITE_USE_MOCK = "false"
     npm run build
     if ($LASTEXITCODE -ne 0) { throw "前端构建失败" }
